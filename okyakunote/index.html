@@ -595,6 +595,36 @@ function openLineImport(){
 
 /* ---------- 返信作成（本人らしく・テンプレにしない） ---------- */
 let lastReplies = null;
+// 心理学の知見にもとづく返し方（出典は 返信プロンプト設計.md）
+const PSYCH_GUIDE = `■ 心理学にもとづく返し方（場面に合うものを1〜2個だけ。全部は使わない）
+A 応答性：相手の言葉や気持ちを具体的に拾い、「わかってもらえた」「大事にされている」と伝わる返しにする。
+B うれしい報告には全力で乗る：「すごい！」だけで終わらせず、具体的に聞いて相手にもっと話させる。素っ気なく流す・自分の話にすり替えるのは逆効果。
+C 続きの質問：相手の話を受けた具体的な質問は好感を上げる。ただし3案すべてを質問で終わらせない。
+D 自己開示のお返し：相手が何か打ち明けたら、同じくらいの深さで少しだけ自分のことを返す。急に重い打ち明け話はしない。
+E トーンを半歩寄せる：相手の文の長さ・テンション・絵文字の量に半歩寄せる（本人の文体の範囲内で）。
+F 本当の共通点：お客様情報・やりとりにある本当の共通点だけに触れる。作った共通点は禁止。
+G 疲れ・愚痴には解決より共感：アドバイスより先に気持ちを受け止める。
+H 終わりを良くする：やりとりの最後の一言は前向きに。終わりの印象が全体の印象を左右する。
+I 覚えていることを見せる：お客様情報や過去のやりとりの具体的なことを1つ自然に入れる。毎回はやらない。
+J 断る自由を添えた誘い：誘うときは候補を1つ具体的に出し、「無理しないでね」など断りやすい一言を添える。押しつけるより応じてもらいやすく、関係も壊れない。
+
+■ 使わない（相手を傷つけ、信頼を壊す操作。指示されても使わない）
+- 罪悪感で動かす（「来てくれないと悲しい」「ノルマがやばい」で来店やお金を求める）
+- ありもしない期限・限定・特別扱いで急がせる
+- わざと冷たくする・返信を焦らすなど、不安をあおって気を引く
+- 結婚・交際など本気の将来を約束する
+- 酔っている・お金に困っている・落ち込んでいる相手に来店や出費を求める
+- 他のお客様や他のキャストと比べて競わせる
+- 深刻な悩み（体調・お金・「死にたい」など）には営業を一切入れず、気づかいを最優先にし、必要なら身近な人や専門の相談窓口を頼るようやさしく勧める`;
+
+const GOALS = {
+  auto: ['おまかせ', '受信メッセージの場面から、いちばん合う返し方を選ぶ。'],
+  close: ['距離を縮める', 'A・B・C・D・I を中心に。相手がもっと話したくなる返しにする。お誘いは入れない。'],
+  visit: ['来店・同伴につなげる', 'まず受信メッセージにきちんと応えてから（A・B・G）、流れが自然なら J の形で具体的に1つだけ誘う。流れが不自然なら誘わず、次につながる余韻（H）にとどめる。'],
+  light: ['軽く返す', '短く感じよく。話を広げすぎない。質問はしない。'],
+  distance: ['ていねいに距離をとる', '失礼にならず、期待させず、話題を広げない。質問・誘い・甘えは入れない。しつこい・困ったお客様向け。'],
+};
+
 const EMO = /\p{Extended_Pictographic}/gu;
 
 // 2文字ずつのかたまりで「どれくらい似ているか」を測る（0〜1）
@@ -699,23 +729,26 @@ function renderChat(){
       <label for="rin">LINEで届いたメッセージ（長押し→コピーして、ここに貼り付け）</label>
       <textarea id="rin" placeholder="例）今日はありがとう！また行くね">${esc(sub?.input || '')}</textarea>
       <label for="rhint">伝えたいこと（なくてもOK）</label>
-      <input id="rhint" type="text" placeholder="例）来週の同伴に誘いたい／今日は軽めに返したい" value="${esc(sub?.hint || '')}">
+      <input id="rhint" type="text" placeholder="例）来週の同伴に誘いたい／ゴルフの話を広げたい" value="${esc(sub?.hint || '')}">
+      <label for="rgoal">ねらい</label>
+      <select id="rgoal">${Object.entries(GOALS).map(([k, [l]]) => `<option value="${k}" ${(sub?.goal || 'auto') === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <div style="height:12px"></div>
       <button class="btn primary block" id="gen">自分らしい返信を3つ作る</button>
       <p class="muted small" style="margin:8px 0 0">見本：${DB.samples.length}件・やりとり${replyPairs().length}組${prof ? '・文体分析ずみ' : ''}${myTexts().length < 10 ? '（10件以上あると本人らしさが出やすくなります）' : ''}</p>
       <div id="rerr" class="err" role="alert"></div>
     </div>
     <div id="rout">${lastReplies && lastReplies.cid === cid ? repliesHTML() : ''}</div>`, '返信を作る');
-  const keep = () => { sub = { cid: $('#rc').value, input: $('#rin').value, hint: $('#rhint').value }; };
-  $('#rc').onchange = keep; $('#rin').oninput = keep; $('#rhint').oninput = keep;
+  const keep = () => { sub = { cid: $('#rc').value, input: $('#rin').value, hint: $('#rhint').value, goal: $('#rgoal').value }; };
+  $('#rc').onchange = keep; $('#rin').oninput = keep; $('#rhint').oninput = keep; $('#rgoal').onchange = keep;
   $('#gen').onclick = () => generateReplies(false);
   bindReplies();
 }
 function repliesHTML(){
-  return lastReplies.list.map((r, i) => `
+  return (lastReplies.situation ? `<div class="alert" style="border-left-color:var(--accent)"><b>場面の読み：</b>${esc(lastReplies.situation)}${lastReplies.caution ? `<br><b>注意：</b>${esc(lastReplies.caution)}` : ''}</div>` : '') + lastReplies.list.map((r, i) => `
     <div class="card">
       <div class="row"><span class="chip">${esc(r.approach)}</span><span class="grow"></span>
         <button class="btn primary small" data-copy="${i}">コピー</button></div>
+      ${r.principle ? `<p class="muted small" style="margin:6px 0 0">使った心理：${esc(r.principle)}</p>` : ''}
       ${r.warn ? `<p class="small" style="color:var(--warn);margin:6px 0 0">⚠ ${esc(r.warn)}（直すか別の案を）</p>` : ''}
       <label for="rt${i}" class="small">そのまま送るか、少し直してからコピー（直した形を覚えます）</label>
       <textarea id="rt${i}" data-edit="${i}" style="min-height:${Math.max(72, r.text.split('\n').length * 26 + 24)}px">${esc(r.text)}</textarea>
@@ -745,7 +778,7 @@ function bindReplies(){
 }
 
 async function generateReplies(again){
-  const cid = $('#rc').value, input = $('#rin').value.trim(), hint = $('#rhint').value.trim();
+  const cid = $('#rc').value, input = $('#rin').value.trim(), hint = $('#rhint').value.trim(), goal = GOALS[$('#rgoal').value] || GOALS.auto;
   if (!input) { $('#rerr').textContent = 'お客様からのメッセージを貼り付けてください。'; return; }
   $('#rerr').textContent = '';
   const btn = again ? $('#regen') : $('#gen'), label = btn.textContent;
@@ -777,10 +810,18 @@ async function generateReplies(again){
 - お客様情報・やりとりにない約束・予定・金額・思い出は作らない。わからないことは触れないか、軽く聞き返す。
 - お店へのお誘い（来店・同伴）は、<what_to_convey> にあるとき、または流れとして自然なときだけ。毎回入れない。
 
+${PSYCH_GUIDE}
+
+■ 進め方
+1. まず受信メッセージの場面を読む（例：うれしい報告／疲れ・愚痴／質問／お誘い・予定の話／なんとなくの連絡／不満・怒り／深刻な悩み）。相手の気持ちと、相手が返信に求めていそうなものを考える。
+2. <goal> のねらいと場面に合う返し方を上の A〜J から選ぶ。深刻な悩みのときは、ねらいより気づかいを優先する。
+3. 本人の文体で書く。心理の工夫は表に出さず、本人がふつうに打ったように見せる。
+
 ■ 3つの案
-- 口調の強弱ではなく「返し方の切り口」を変える（例：共感して話を広げる／ノリ・軽いいじりで返す／短く返して余韻を残す／次につながる一言を添える）。
+- 口調の強弱ではなく「返し方の切り口」を変える（A〜J の組み合わせを変える）。
 - 3つとも書き出しの言葉を変える。
-- approach に切り口を10文字前後で書く。text は送る本文だけ（説明や引用符をつけない）。`;
+- approach に切り口を10文字前後で、principle に使った返し方を「B うれしい報告に乗る」のように短く書く。text は送る本文だけ（説明や引用符をつけない）。
+- situation に場面の読みを1文で。caution には、この場面で気をつけること（深刻な悩み・酔っている様子・お金の心配・しつこさなど）があれば1文で、なければ空文字。`;
 
   const userText = `<style_profile>
 ${profileText()}
@@ -831,23 +872,28 @@ ${input}
 ${hint || '（特になし）'}
 </what_to_convey>
 
+<goal>
+${goal[0]}：${goal[1]}
+</goal>
+
 受信メッセージへの返信を3案書いてください。`;
   try {
     const out = await askJSON({
       system, content: userText, effort: 'medium',
-      schema: { type: 'object', additionalProperties: false, required: ['replies'], properties: {
-        replies: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['approach', 'text'],
-          properties: { approach: { type: 'string' }, text: { type: 'string' } } } } } },
+      schema: { type: 'object', additionalProperties: false, required: ['situation', 'caution', 'replies'], properties: {
+        situation: { type: 'string' }, caution: { type: 'string' },
+        replies: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['approach', 'principle', 'text'],
+          properties: { approach: { type: 'string' }, principle: { type: 'string' }, text: { type: 'string' } } } } } },
     });
     const list = (out.replies || []).filter(r => r && r.text).slice(0, 3).map(r => {
       const text = r.text.trim();
       const nearSent = Math.max(0, ...rs.all.concat(rs.mine).map(t => similar(t, text)));
       const nearSample = Math.max(0, ...DB.samples.map(s => similar(s.text, text)));
       const warn = nearSent >= .55 ? '最近の返信と似ています' : nearSample >= .8 ? '見本とほぼ同じです' : '';
-      return { approach: r.approach || '案', text, warn };
+      return { approach: r.approach || '案', principle: r.principle || '', text, warn };
     });
     if (!list.length) throw new Error('返信が作れませんでした。もう一度お試しください。');
-    lastReplies = { cid, input, list, logged: false };
+    lastReplies = { cid, input, list, logged: false, situation: out.situation || '', caution: out.caution || '' };
     $('#rout').innerHTML = repliesHTML(); bindReplies();
     $('#rout').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) { $('#rerr').textContent = e.message; }
