@@ -165,7 +165,8 @@ function emptyDB(){
       weights: { contact: 1, visit: 5, dohan: 10, man: 3 }, // man = 1万円ごと
       followDays: 14, followTop: 10, autoSample: true,
     },
-    samples: [],   // {id, text, at}
+    samples: [],   // {id, text, at, edited}
+    styleProfile: null, // {data, at, n} 文体分析の結果
     customers: [], // {id, lineName, name, birthday, likes, memo, lineUserId, createdAt}
     contacts: [],  // {id, cid, at(YYYY-MM-DD), dir:'in'|'out', text, src}
     sales: [],     // {id, cid, date, amount, dohan, note, src, createdAt}
@@ -490,6 +491,7 @@ function renderCustomerEdit(id){
       <h2>${id ? 'お客様を編集' : 'お客様を追加'}</h2>
       <label for="lineName">LINE名（LINEに表示される名前）*</label><input id="lineName" type="text" required value="${esc(c.lineName)}">
       <label for="name">本名・呼び名</label><input id="name" type="text" value="${esc(c.name)}">
+      <label for="callName">LINEでの呼び方（例 たけちゃん／武さん）</label><input id="callName" type="text" value="${esc(c.callName || '')}">
       <label for="birthday">誕生日（月-日 だけでもOK 例 03-15）</label><input id="birthday" type="text" inputmode="numeric" placeholder="03-15 または 1990-03-15" value="${esc(c.birthday)}">
       <label for="likes">好み（お酒・食べ物・話題など）</label><textarea id="likes">${esc(c.likes)}</textarea>
       <label for="memo">メモ</label><textarea id="memo">${esc(c.memo)}</textarea>
@@ -502,7 +504,7 @@ function renderCustomerEdit(id){
     e.preventDefault();
     const bd = $('#birthday').value.trim().replace(/\//g, '-');
     if (bd && !/^(\d{4}-)?\d{1,2}-\d{1,2}$/.test(bd)) { toast('誕生日は 03-15 の形で入れてください'); return; }
-    const v = { lineName: $('#lineName').value.trim(), name: $('#name').value.trim(), birthday: bd, likes: $('#likes').value.trim(), memo: $('#memo').value.trim() };
+    const v = { lineName: $('#lineName').value.trim(), name: $('#name').value.trim(), callName: $('#callName').value.trim(), birthday: bd, likes: $('#likes').value.trim(), memo: $('#memo').value.trim() };
     let cid = id;
     if (id) Object.assign(cust(id), v);
     else { cid = uid(); DB.customers.push({ id: cid, lineUserId: null, createdAt: today(), ...v }); }
@@ -591,11 +593,105 @@ function openLineImport(){
   };
 }
 
-/* ---------- 返信作成 ---------- */
+/* ---------- 返信作成（本人らしく・テンプレにしない） ---------- */
 let lastReplies = null;
+const EMO = /\p{Extended_Pictographic}/gu;
+
+// 2文字ずつのかたまりで「どれくらい似ているか」を測る（0〜1）
+function grams(s){ const t = norm(s); const g = new Set(); for (let i = 0; i < t.length - 1; i++) g.add(t.slice(i, i + 2)); return g; }
+function similar(a, b){ const A = grams(a), B = grams(b); if (!A.size || !B.size) return 0; let n = 0; for (const x of A) if (B.has(x)) n++; return n / (A.size + B.size - n); }
+const head = s => [...s.replace(EMO, '').replace(/\s+/g, '')].slice(0, 5).join('');
+
+// 自分が送った文章（見本＋送信記録）
+function myTexts(){
+  const seen = new Set(), out = [];
+  for (const t of [...DB.samples.map(s => s.text), ...DB.contacts.filter(x => x.dir === 'out' && x.text).map(x => x.text)])
+    if (!seen.has(t)) { seen.add(t); out.push(t); }
+  return out;
+}
+
+// 書き癖を数字で測る（AIに「どのくらい」を正確に伝えるため）
+function styleStats(texts){
+  const t = texts.filter(Boolean); if (t.length < 3) return null;
+  const len = t.map(s => [...s].length).sort((a, b) => a - b);
+  const emoji = {}; let withEmoji = 0, endEmoji = 0;
+  for (const s of t){
+    const m = s.match(EMO) || []; if (m.length) withEmoji++;
+    m.forEach(e => emoji[e] = (emoji[e] || 0) + 1);
+    if (/\p{Extended_Pictographic}️?\s*$/u.test(s)) endEmoji++;
+  }
+  const pct = n => Math.round(n / t.length * 100);
+  const rate = re => pct(t.filter(s => re.test(s)).length);
+  const ends = {};
+  for (const s of t){ const b = s.replace(EMO, '').replace(/[\s！!？?。、〜~ー♪w笑ｗ…・]+$/u, ''); const e = [...b].slice(-2).join(''); if (e) ends[e] = (ends[e] || 0) + 1; }
+  const top = (o, n) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, n);
+  return {
+    n: t.length, medLen: len[Math.floor(len.length / 2)],
+    avgLines: +(t.reduce((a, s) => a + s.split('\n').length, 0) / t.length).toFixed(1),
+    emojiRate: pct(withEmoji), endEmojiRate: pct(endEmoji), topEmoji: top(emoji, 8).map(x => x[0]),
+    kuten: rate(/。/), excl: rate(/[！!]/), wave: rate(/[〜~]/), laugh: rate(/笑|ｗ|[^a-z]w+$|草/i), q: rate(/[？?]/),
+    ends: top(ends, 6).filter(x => x[1] > 1).map(x => x[0]),
+  };
+}
+function statsText(st){
+  if (!st) return '（見本が少ないため数値なし）';
+  return [`返信の長さ：ふつう ${st.medLen}文字くらい（平均 ${st.avgLines}行）`,
+    `絵文字：${st.emojiRate}%の返信で使う（文末が絵文字なのは${st.endEmojiRate}%）。よく使う：${st.topEmoji.join(' ') || 'なし'}`,
+    `「。」を使う ${st.kuten}%／「！」${st.excl}%／「〜」${st.wave}%／「笑・w」${st.laugh}%／「？」${st.q}%`,
+    `よくある語尾：${st.ends.join('、') || '特になし'}`].join('\n');
+}
+
+// 受信→本人の返信 のペアを作る（受け答えの癖を見せるため）
+function replyPairs(){
+  const by = {};
+  DB.contacts.filter(x => x.text).slice().sort((a, b) => a.at.localeCompare(b.at)).forEach(x => (by[x.cid] ||= []).push(x));
+  const pairs = [];
+  for (const [cid, arr] of Object.entries(by)){
+    let inBuf = '', cur = null;
+    for (const x of arr){
+      if (x.dir === 'in'){ if (cur) { pairs.push(cur); cur = null; } inBuf = inBuf ? inBuf + '\n' + x.text : x.text; }
+      else if (cur) cur.out += '\n' + x.text;            // 続けて送った吹き出し
+      else if (inBuf){ cur = { cid, inText: inBuf, out: x.text, at: x.at }; inBuf = ''; }
+    }
+    if (cur) pairs.push(cur);
+  }
+  return pairs;
+}
+// 毎回ちがう見本を選ぶ：同じお客様・似た受信を優先しつつ、少しランダムに
+function pickExamples(cid, input){
+  const pairs = replyPairs().map(p => ({ ...p, s: (p.cid === cid ? .35 : 0) + similar(p.inText, input) + Math.random() * .3 }))
+    .sort((a, b) => b.s - a.s).slice(0, 10);
+  const used = new Set(pairs.map(p => p.out));
+  const pool = DB.samples.slice(-120).filter(s => !used.has(s.text));
+  const singles = pool.map(s => ({ text: s.text, s: (s.edited ? .5 : 0) + Math.random() })).sort((a, b) => b.s - a.s).slice(0, 14);
+  return { pairs, singles };
+}
+// 最近送った返信と、使いすぎの書き出し
+function recentSent(cid){
+  const outs = DB.contacts.filter(x => x.dir === 'out' && x.text).slice().sort((a, b) => a.at.localeCompare(b.at));
+  const mine = outs.filter(x => x.cid === cid).slice(-6).map(x => x.text);
+  const all = outs.slice(-30).map(x => x.text);
+  const heads = {}; all.forEach(t => { const h = head(t); if (h.length >= 3) heads[h] = (heads[h] || 0) + 1; });
+  return { mine, all, overused: Object.entries(heads).filter(x => x[1] >= 3).map(x => x[0]) };
+}
+function timeContext(){
+  const d = new Date(), h = d.getHours();
+  const band = h < 5 ? '深夜（営業後・アフターの時間帯）' : h < 11 ? '朝' : h < 17 ? '昼' : h < 20 ? '夕方（出勤前）' : '夜（営業中の時間帯）';
+  return `${d.toLocaleDateString('ja-JP', { month: 'long', day: 'numeric', weekday: 'short' })} ${String(h).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}（${band}）`;
+}
+function profileText(){
+  const p = DB.styleProfile?.data; if (!p) return '（未分析）';
+  return Object.entries({ 一人称: p.first_person, 呼びかけ方: p.address, 語尾: p.endings, 絵文字・記号: p.emoji, 改行・長さ: p.layout,
+    よく使う言い回し: p.phrases, 甘え方: p.sweet, 誘い方: p.invite, かわし方: p.decline, 使わない表現: p.never, まとめ: p.summary })
+    .filter(([, v]) => v).map(([k, v]) => `${k}：${v}`).join('\n');
+}
+
 function renderChat(){
   const cid = sub?.cid || '';
+  const prof = DB.styleProfile, grown = prof ? myTexts().length - prof.n : 0;
   shell(`
+    ${!prof && myTexts().length >= 10 ? `<div class="alert">設定の「文体を分析する」をすると、言い回しがもっと本人らしくなります。</div>` : ''}
+    ${prof && grown >= 30 ? `<div class="alert">前回の文体分析から見本が${grown}件ふえました。設定で分析しなおすと精度が上がります。</div>` : ''}
     <div class="card">
       <h2>お客様からのメッセージ</h2>
       <label for="rc">お客様</label>
@@ -603,77 +699,129 @@ function renderChat(){
       <label for="rin">LINEで届いたメッセージ（長押し→コピーして、ここに貼り付け）</label>
       <textarea id="rin" placeholder="例）今日はありがとう！また行くね">${esc(sub?.input || '')}</textarea>
       <label for="rhint">伝えたいこと（なくてもOK）</label>
-      <input id="rhint" type="text" placeholder="例）来週の同伴に誘いたい" value="${esc(sub?.hint || '')}">
+      <input id="rhint" type="text" placeholder="例）来週の同伴に誘いたい／今日は軽めに返したい" value="${esc(sub?.hint || '')}">
       <div style="height:12px"></div>
       <button class="btn primary block" id="gen">自分らしい返信を3つ作る</button>
-      <p class="muted small" style="margin:8px 0 0">文体見本：${DB.samples.length}件${DB.samples.length < 5 ? '（5件以上あると「あなたらしさ」が出やすくなります。設定から追加できます）' : ''}</p>
+      <p class="muted small" style="margin:8px 0 0">見本：${DB.samples.length}件・やりとり${replyPairs().length}組${prof ? '・文体分析ずみ' : ''}${myTexts().length < 10 ? '（10件以上あると本人らしさが出やすくなります）' : ''}</p>
       <div id="rerr" class="err" role="alert"></div>
     </div>
-    <div id="rout">${lastReplies && lastReplies.cid === cid ? repliesHTML(lastReplies.list) : ''}</div>`, '返信を作る');
+    <div id="rout">${lastReplies && lastReplies.cid === cid ? repliesHTML() : ''}</div>`, '返信を作る');
   const keep = () => { sub = { cid: $('#rc').value, input: $('#rin').value, hint: $('#rhint').value }; };
   $('#rc').onchange = keep; $('#rin').oninput = keep; $('#rhint').oninput = keep;
-  $('#gen').onclick = generateReplies;
-  bindCopy();
+  $('#gen').onclick = () => generateReplies(false);
+  bindReplies();
 }
-function repliesHTML(list){
-  return list.map((r, i) => `
+function repliesHTML(){
+  return lastReplies.list.map((r, i) => `
     <div class="card">
-      <div class="row"><span class="chip">${esc(r.tone)}</span><span class="grow"></span>
+      <div class="row"><span class="chip">${esc(r.approach)}</span><span class="grow"></span>
         <button class="btn primary small" data-copy="${i}">コピー</button></div>
-      <div class="reply">${esc(r.text)}</div>
-    </div>`).join('') + '<p class="muted small">コピーしたら LINE に戻って貼り付けて送ってください。コピーすると連絡回数に記録されます。</p>';
+      ${r.warn ? `<p class="small" style="color:var(--warn);margin:6px 0 0">⚠ ${esc(r.warn)}（直すか別の案を）</p>` : ''}
+      <label for="rt${i}" class="small">そのまま送るか、少し直してからコピー（直した形を覚えます）</label>
+      <textarea id="rt${i}" data-edit="${i}" style="min-height:${Math.max(72, r.text.split('\n').length * 26 + 24)}px">${esc(r.text)}</textarea>
+    </div>`).join('') + `
+    <button class="btn block" id="regen">どれもしっくりこない → 別の切り口で3つ</button>
+    <p class="muted small">コピーしたら LINE に戻って貼り付けて送ってください。コピーすると連絡回数に記録されます。</p>`;
 }
-function bindCopy(){
+function bindReplies(){
+  if (!lastReplies) return;
+  document.querySelectorAll('[data-edit]').forEach(t => t.oninput = () => { lastReplies.list[+t.dataset.edit].cur = t.value; });
+  $('#regen')?.addEventListener('click', () => generateReplies(true));
   document.querySelectorAll('[data-copy]').forEach(b => b.onclick = async () => {
-    const r = lastReplies.list[+b.dataset.copy];
-    if (!(await copyText(r.text))) { toast('コピーできませんでした。長押しで選んでコピーしてください'); return; }
-    const cid = lastReplies.cid;
+    const r = lastReplies.list[+b.dataset.copy], text = (r.cur ?? r.text).trim();
+    if (!text) return;
+    if (!(await copyText(text))) { toast('コピーできませんでした。長押しで選んでコピーしてください'); return; }
+    const cid = lastReplies.cid, edited = text !== r.text.trim();
     if (cid && !lastReplies.logged){
       if (lastReplies.input) DB.contacts.push({ id: uid(), cid, at: today(), dir: 'in', text: lastReplies.input, src: 'reply' });
-      DB.contacts.push({ id: uid(), cid, at: today(), dir: 'out', text: r.text, src: 'reply' });
+      DB.contacts.push({ id: uid(), cid, at: today(), dir: 'out', text, src: edited ? 'reply-edited' : 'reply' });
       lastReplies.logged = true;
     }
-    if (DB.settings.autoSample && !DB.samples.some(s => s.text === r.text)) DB.samples.push({ id: uid(), text: r.text, at: today() });
+    // 直した文は「本人が手を入れた見本」として優先的に使う
+    if ((DB.settings.autoSample || edited) && !DB.samples.some(s => s.text === text)) DB.samples.push({ id: uid(), text, at: today(), edited });
     await save();
-    toast(cid ? 'コピーしました（連絡を記録）' : 'コピーしました');
+    toast(edited ? 'コピーしました（直し方を覚えました）' : cid ? 'コピーしました（連絡を記録）' : 'コピーしました');
   });
 }
-async function generateReplies(){
+
+async function generateReplies(again){
   const cid = $('#rc').value, input = $('#rin').value.trim(), hint = $('#rhint').value.trim();
   if (!input) { $('#rerr').textContent = 'お客様からのメッセージを貼り付けてください。'; return; }
   $('#rerr').textContent = '';
-  const btn = $('#gen'); btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> 作っています…';
-  const c = cid ? cust(cid) : null;
-  const samples = DB.samples.slice(-40).map((s, i) => `<example index="${i + 1}">\n${s.text}\n</example>`).join('\n');
-  const history = c ? DB.contacts.filter(x => x.cid === cid && x.text).slice(-12)
+  const btn = again ? $('#regen') : $('#gen'), label = btn.textContent;
+  btn.disabled = true; btn.innerHTML = '<span class="spinner"></span> 作っています…';
+  const c = cid ? cust(cid) : null, st = c ? statsFor(cid) : null;
+  const ex = pickExamples(cid, input), rs = recentSent(cid);
+  const history = c ? DB.contacts.filter(x => x.cid === cid && x.text).slice().sort((a, b) => a.at.localeCompare(b.at)).slice(-14)
     .map(x => `${x.at} ${x.dir === 'in' ? 'お客様' : '自分'}：${x.text}`).join('\n') : '';
-  const st = c ? statsFor(cid) : null;
-  const system = `あなたは接客業（同伴・指名制のお店）で働くスタッフ本人の「代筆係」です。お客様へのLINE返信の下書きを、本人の文体そっくりに書きます。
+  const bday = c ? birthdaySoon(c, 14) : null;
+  const shown = again && lastReplies ? lastReplies.list.map(r => r.text) : [];
 
-文体の決め方：
-- <style_examples> は本人が実際に送った返信です。語尾、絵文字・顔文字の量と種類、改行の入れ方、文の長さ、呼びかけ方をよく観察し、同じ癖で書いてください。見本の文章そのものの丸写しは避けます。
-- 見本がない、または少ないときは、親しみやすく丁寧すぎない、LINEらしい短めの文にします。
+  const system = `あなたは、夜のお店（同伴・指名制）で働くキャスト本人になりきって、お客様へのLINE返信の下書きを書く代筆係です。
+お客様に「代筆」「AI」「テンプレ」と気づかれないことが何より大事です。
 
-内容のルール：
-- 返信はLINEでそのまま送れる長さ（目安1〜5行）。
-- お客様の情報や過去のやりとりに書かれていない事実（約束・予定・金額など）は作らないでください。
-- 「伝えたいこと」があれば自然に盛り込みます。
-- 3つは雰囲気を変えます：tone は「いつもの」「甘め」「あっさり」の3つ。`;
-  const userText = `<style_examples>
-${samples || '（まだ見本がありません）'}
-</style_examples>
+■ 本人らしさ
+- <style_profile>（本人の書き癖のまとめ）と <style_numbers>（実際の数値）に合わせてください。とくに長さ・絵文字の量と種類・句読点・改行・語尾。数値から大きく外れる文は本人らしくありません。
+- <examples> は本人が実際に送ったやりとりです。「どんなメッセージに、どう返す人か」を読み取ってください。見本の文を丸写ししたり、つなぎ合わせたりはしないこと。
+- 本人が使っていない絵文字・言い回し・敬語の強さは持ち込まない。
+
+■ テンプレに見せない（生きた返信にする）
+- 受信メッセージの具体的な中身（出来事・言葉・質問・気分）に必ず触れる。だれにでも送れる文は不可。
+- <recent_sent> は最近送った返信です。同じ書き出し・締め・決まり文句を繰り返さない。<overused_openings> の書き出しは使わない。
+- 「毎回お礼から入る」「毎回名前を呼ぶ」「毎回絵文字で終わる」「毎回質問で終わる」といった型を作らない。
+- 長さは受信メッセージに釣り合わせる。短い受信には短く返すのが自然。全部を拾おうとしない。
+- このお客様とのこれまでの距離感（呼び方・ため口か敬語か・冗談の量）を保つ。
+- 時間帯・曜日・前回の来店からの日数は、自然な場合だけ踏まえる。
+
+■ 事実
+- お客様情報・やりとりにない約束・予定・金額・思い出は作らない。わからないことは触れないか、軽く聞き返す。
+- お店へのお誘い（来店・同伴）は、<what_to_convey> にあるとき、または流れとして自然なときだけ。毎回入れない。
+
+■ 3つの案
+- 口調の強弱ではなく「返し方の切り口」を変える（例：共感して話を広げる／ノリ・軽いいじりで返す／短く返して余韻を残す／次につながる一言を添える）。
+- 3つとも書き出しの言葉を変える。
+- approach に切り口を10文字前後で書く。text は送る本文だけ（説明や引用符をつけない）。`;
+
+  const userText = `<style_profile>
+${profileText()}
+</style_profile>
+
+<style_numbers>
+${statsText(styleStats(myTexts()))}
+</style_numbers>
+
+<examples>
+${ex.pairs.map(p => `<example>\n<customer_message>${p.inText}</customer_message>\n<my_reply>${p.out}</my_reply>\n</example>`).join('\n')}
+${ex.singles.map(s => `<my_message>${s.text}</my_message>`).join('\n')}
+${!ex.pairs.length && !ex.singles.length ? '（まだ見本がありません。親しみやすく、短めのLINEらしい文にしてください）' : ''}
+</examples>
 
 <customer>
-${c ? `呼び名：${c.name || '（未登録）'}／LINE名：${c.lineName}
-誕生日：${c.birthday || '不明'}
+${c ? `LINE名：${c.lineName}／本名・呼び名：${c.name || '不明'}／本人からの呼び方：${c.callName || '過去のやりとりに合わせる'}
+誕生日：${c.birthday || '不明'}${bday !== null ? `（あと${bday}日）` : ''}
 好み：${c.likes || '不明'}
 メモ：${c.memo || 'なし'}
-来店${st.visits}回・同伴${st.dohan}回・最終来店 ${st.lastVisit || '記録なし'}` : '（お客様は選ばれていません）'}
+来店${st.visits}回・同伴${st.dohan}回・最終来店 ${st.lastVisit ? `${st.lastVisit}（${daysBetween(st.lastVisit, today())}日前）` : '記録なし'}` : '（お客様は選ばれていません）'}
 </customer>
 
-<recent_conversation>
+<conversation_with_this_customer>
 ${history || '（記録なし）'}
-</recent_conversation>
+</conversation_with_this_customer>
+
+<recent_sent>
+${[...new Set([...rs.mine, ...rs.all.slice(-8)])].join('\n---\n') || '（なし）'}
+</recent_sent>
+
+<overused_openings>
+${rs.overused.join('、') || '（なし）'}
+</overused_openings>
+${shown.length ? `
+<rejected_drafts>
+${shown.join('\n---\n')}
+</rejected_drafts>
+上の下書きはしっくりこないと言われました。これらとは切り口も書き出しも変えてください。
+` : ''}
+<now>${timeContext()}</now>
 
 <received_message>
 ${input}
@@ -683,21 +831,44 @@ ${input}
 ${hint || '（特になし）'}
 </what_to_convey>
 
-今日は ${today()} です。受信メッセージへの返信を3パターン書いてください。`;
+受信メッセージへの返信を3案書いてください。`;
   try {
     const out = await askJSON({
       system, content: userText, effort: 'medium',
       schema: { type: 'object', additionalProperties: false, required: ['replies'], properties: {
-        replies: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['tone', 'text'],
-          properties: { tone: { type: 'string' }, text: { type: 'string' } } } } } },
+        replies: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['approach', 'text'],
+          properties: { approach: { type: 'string' }, text: { type: 'string' } } } } } },
     });
-    const list = (out.replies || []).filter(r => r && r.text).slice(0, 3);
+    const list = (out.replies || []).filter(r => r && r.text).slice(0, 3).map(r => {
+      const text = r.text.trim();
+      const nearSent = Math.max(0, ...rs.all.concat(rs.mine).map(t => similar(t, text)));
+      const nearSample = Math.max(0, ...DB.samples.map(s => similar(s.text, text)));
+      const warn = nearSent >= .55 ? '最近の返信と似ています' : nearSample >= .8 ? '見本とほぼ同じです' : '';
+      return { approach: r.approach || '案', text, warn };
+    });
     if (!list.length) throw new Error('返信が作れませんでした。もう一度お試しください。');
     lastReplies = { cid, input, list, logged: false };
-    $('#rout').innerHTML = repliesHTML(list); bindCopy();
+    $('#rout').innerHTML = repliesHTML(); bindReplies();
     $('#rout').scrollIntoView({ behavior: 'smooth', block: 'start' });
   } catch (e) { $('#rerr').textContent = e.message; }
-  finally { btn.disabled = false; btn.textContent = '自分らしい返信を3つ作る'; }
+  finally { btn.disabled = false; btn.textContent = label; }
+}
+
+// 文体の分析（設定画面から）
+async function analyzeStyle(){
+  const texts = myTexts();
+  if (texts.length < 10) throw new Error('見本が10件以上必要です（いま' + texts.length + '件）。');
+  const pick = texts.length > 150 ? texts.slice(-150) : texts;
+  const data = await askJSON({
+    system: 'あなたは文章の書き癖を観察する専門家です。夜のお店で働くキャスト本人がお客様に送ったLINEを読み、別の人がまねして書けるほど具体的に特徴をまとめます。実際の例（短い引用）を交えて書いてください。見本に現れていない特徴は書かないこと。',
+    effort: 'medium',
+    content: `<messages>\n${pick.map(t => `<m>${t}</m>`).join('\n')}\n</messages>\n\n数値で測った特徴（参考）：\n${statsText(styleStats(texts))}\n\n各項目を1〜3文で。該当がなければ空文字。`,
+    schema: { type: 'object', additionalProperties: false,
+      required: ['first_person', 'address', 'endings', 'emoji', 'layout', 'phrases', 'sweet', 'invite', 'decline', 'never', 'summary'],
+      properties: Object.fromEntries(['first_person', 'address', 'endings', 'emoji', 'layout', 'phrases', 'sweet', 'invite', 'decline', 'never', 'summary'].map(k => [k, { type: 'string' }])) },
+  });
+  DB.styleProfile = { data, at: today(), n: texts.length };
+  await save();
 }
 
 /* ---------- 売上 ---------- */
@@ -853,8 +1024,15 @@ function renderSettings(){
       <div style="height:10px"></div><button class="btn primary block" type="submit">保存</button>
     </form>
     <div class="card">
+      <h2>文体の分析（「仮想の自分」）</h2>
+      <p class="muted small" style="margin-top:0">見本とこれまでの返信から、語尾・絵文字・甘え方・誘い方などの癖をAIがまとめます。返信作成のときに毎回使います。</p>
+      ${DB.styleProfile ? `<details><summary class="muted">分析結果（${esc(DB.styleProfile.at)}・${DB.styleProfile.n}件から）</summary><p class="small" style="white-space:pre-wrap">${esc(profileText())}</p></details>` : '<p class="muted small">まだ分析していません。</p>'}
+      <button class="btn block" id="anal">${DB.styleProfile ? '分析しなおす' : '文体を分析する'}</button>
+      <div id="analMsg" class="err" role="alert"></div>
+    </div>
+    <div class="card">
       <h2>文体見本（「仮想の自分」のもと）</h2>
-      <p class="muted small" style="margin-top:0">あなたが実際に送った返信を入れておくと、AIがその書き方をまねします。新しいものから40件を毎回参考にします。</p>
+      <p class="muted small" style="margin-top:0">あなたが実際に送った返信を入れておくと、AIがその書き方をまねします。毎回、似た場面のやりとりを中心に少しずつ違う見本を選んで参考にします（同じ文の繰り返しを防ぐため）。</p>
       <label for="samp">まとめて追加（1つずつ空行で区切る）</label>
       <textarea id="samp" placeholder="今日はありがとう〜😊&#10;また会えるの楽しみにしてるね！&#10;&#10;おつかれさま！昨日は飲みすぎてない？笑"></textarea>
       <div style="height:8px"></div><button class="btn block" id="addSamp">追加する</button>
@@ -901,6 +1079,11 @@ function renderSettings(){
     await save(); toast(`${n}件追加しました`); render();
   };
   $('#autoS').onchange = async e => { s.autoSample = e.target.checked; await save(); };
+  $('#anal').onclick = async () => {
+    const b = $('#anal'); b.disabled = true; b.innerHTML = '<span class="spinner"></span> 分析しています…'; $('#analMsg').textContent = '';
+    try { await analyzeStyle(); toast('文体を分析しました'); render(); }
+    catch (e) { $('#analMsg').textContent = e.message; b.disabled = false; b.textContent = '文体を分析する'; }
+  };
   document.querySelectorAll('[data-dsamp]').forEach(b => b.onclick = async () => { DB.samples = DB.samples.filter(x => x.id !== b.dataset.dsamp); await save(); render(); });
   $('#rk').onsubmit = async e => {
     e.preventDefault();
