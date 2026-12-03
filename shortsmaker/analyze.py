@@ -20,7 +20,8 @@ TITLE_FEATURES = [
     ("疑問形（？・なぜ）", lambda t: bool(re.search(r"[?？]|なぜ|どうして", t))),
     ("！で強調", lambda t: bool(re.search(r"[!！]", t))),
     ("損・知らない・やってはいけない", lambda t: bool(re.search(r"損|知らない|いけない|NG|間違", t))),
-    ("手軽さ（だけ・簡単・時短・いらず）", lambda t: bool(re.search(r"だけ|簡単|時短|いらず|すぐ", t))),
+    ("意外性（実は・意外・本当は）", lambda t: bool(re.search(r"実は|意外|本当は|衝撃", t))),
+    ("手軽さ（だけ・簡単・すぐ）", lambda t: bool(re.search(r"だけ|簡単|すぐ|秒で|分で", t))),
     ("ハッシュタグ入り", lambda t: bool(_TAG.search(t))),
     ("絵文字入り", lambda t: bool(_EMOJI.search(t))),
 ]

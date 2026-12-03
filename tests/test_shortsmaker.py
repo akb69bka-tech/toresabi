@@ -27,9 +27,9 @@ def test_config_init_and_defaults(tmp_path):
     p = str(tmp_path / "c.yaml")
     assert init_config(p) and not init_config(p)
     assert load_config(p) == DEFAULTS
-    (tmp_path / "c.yaml").write_text("channel:\n  theme: 家庭菜園\n", encoding="utf-8")
+    (tmp_path / "c.yaml").write_text("channel:\n  theme: 歴史の雑学\n", encoding="utf-8")
     cfg = load_config(p)
-    assert cfg["channel"]["theme"] == "家庭菜園" and cfg["channel"]["name"] == DEFAULTS["channel"]["name"]
+    assert cfg["channel"]["theme"] == "歴史の雑学" and cfg["channel"]["name"] == DEFAULTS["channel"]["name"]
 
 
 # ---- 収集 ----
@@ -105,10 +105,10 @@ def test_analyze_demo_and_report():
     assert a["count"] == 12 and a["top_count"] == 4
     views = [t["views_per_day"] for t in a["top"]]
     assert views == sorted(views, reverse=True)
-    easy = next(f for f in a["title_features"] if f["name"].startswith("手軽さ"))
+    easy = next(f for f in a["title_features"] if f["name"].startswith("意外性"))
     assert easy["top"] > easy["rest"]
     assert a["best_duration"] == "16〜30秒"
-    assert ("時短レシピ", 1) in a["hashtags"]
+    assert ("雑学", 1) in a["hashtags"]
     assert any("少ない" in n for n in a["notes"])       # 12 本では偶然の差が出る、と必ず断る
     text = analyze.summary_text(a)
     assert "相関" not in text and "勢い上位" in text
@@ -127,9 +127,9 @@ def test_analyze_empty_and_escaping():
 # ---- 台本 ----
 def test_normalize_trims_and_rejects():
     long = "あ" * 50
-    s = script.normalize({"title": " 題 名 ", "hashtags": ["#時短", "時短", "＃節約 ごはん"], "description": "d",
+    s = script.normalize({"title": " 題 名 ", "hashtags": ["#雑学", "雑学", "＃動物 の雑学"], "description": "d",
                           "scenes": [{"caption": long, "narration": ""}, {"caption": "二"}, {"caption": ""}, {"caption": "三"}]})
-    assert s["title"] == "題 名" and s["hashtags"] == ["時短", "節約ごはん"]
+    assert s["title"] == "題 名" and s["hashtags"] == ["雑学", "動物の雑学"]
     assert len(s["scenes"]) == 3 and len(s["scenes"][0]["caption"]) == script.MAX_CAPTION
     assert s["scenes"][0]["narration"] == s["scenes"][0]["caption"]
     assert script.normalize({"title": "題", "scenes": [{"caption": "一"}]}) is None
@@ -139,11 +139,11 @@ def test_template_scripts_skip_used_titles(tmp_path):
     cfg = make_cfg(tmp_path)
     a = analyze.analyze(trends.demo_rows(NOW), "サンプル", NOW)
     first = script.generate_from_topics(cfg, a, [], 2)
-    assert [s["topic"] for s in first] == ["レンジだけで作る親子丼", "冷凍うどんの時短アレンジ3つ"]
+    assert [s["topic"] for s in first] == ["シロクマの肌は実は黒い", "タコには心臓が3つある"]
     assert first[0]["scenes"][-1]["caption"] == cfg["channel"]["call_to_action"]
     assert first[0]["scenes"][1]["caption"].startswith("1. ")
     rest = script.generate_from_topics(cfg, a, [s["topic"] for s in first], 5)
-    assert [s["topic"] for s in rest] == ["作り置きを長持ちさせるコツ"]
+    assert [s["topic"] for s in rest] == ["バナナは植物学ではベリーの仲間"]
 
 
 class FakeClaude:
@@ -159,7 +159,7 @@ class FakeClaude:
                                         SimpleNamespace(type="text", text=json.dumps(self.payload))])
 
 
-CLAUDE_SCRIPT = {"scripts": [{"title": "卵焼きが破れない巻き方", "description": "説明", "hashtags": ["卵焼き"], "check": "火加減",
+CLAUDE_SCRIPT = {"scripts": [{"title": "富士山の山頂は誰のもの？", "description": "説明", "hashtags": ["雑学"], "check": "出典を確かめる",
                               "scenes": [{"caption": f"場面{i}", "narration": f"読み{i}"} for i in range(5)]}]}
 
 
@@ -167,7 +167,7 @@ def test_claude_request_shape_and_result(tmp_path):
     cfg = make_cfg(tmp_path)
     fake = FakeClaude(CLAUDE_SCRIPT)
     out, how = script.generate(cfg, None, "傾向の要約", ["前に作った題名"], 1, client=fake)
-    assert how == "Claude" and out[0]["title"] == "卵焼きが破れない巻き方" and len(out[0]["scenes"]) == 5
+    assert how == "Claude" and out[0]["title"] == "富士山の山頂は誰のもの？" and len(out[0]["scenes"]) == 5
     k = fake.kwargs
     assert k["model"] == "claude-opus-5-5" and k["fallbacks"] == "default"
     assert k["output_config"]["format"]["type"] == "json_schema"
@@ -179,7 +179,7 @@ def test_claude_request_shape_and_result(tmp_path):
 def test_claude_refusal_falls_back_to_template(tmp_path):
     cfg = make_cfg(tmp_path)
     out, how = script.generate(cfg, None, "", [], 1, client=FakeClaude(CLAUDE_SCRIPT, "refusal"))
-    assert how.startswith("雛形（Claude がこの依頼を断りました") and out[0]["topic"] == "レンジだけで作る親子丼"
+    assert how.startswith("雛形（Claude がこの依頼を断りました") and out[0]["topic"] == "シロクマの肌は実は黒い"
 
 
 def test_other_models_do_not_send_fallbacks(tmp_path):
@@ -291,7 +291,7 @@ def test_pipeline_with_claude_voice_bgm_and_own_background(tmp_path, voicevox):
     s = _probe(v["video"])
     assert float(s["audio"]["duration"]) == pytest.approx(v["seconds"], abs=0.11)
     post = open(os.path.join(v["folder"], "投稿文.txt"), encoding="utf-8").read()
-    assert "VOICEVOX" in post and "music.wav" in post and "火加減" in post
+    assert "VOICEVOX" in post and "music.wav" in post and "出典を確かめる" in post
 
 
 def test_pipeline_survives_trend_failure(tmp_path, monkeypatch):
