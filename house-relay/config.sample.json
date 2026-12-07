@@ -1,0 +1,19 @@
+{
+  "post_url": "ここに新しくデプロイした .../exec の URL",
+  "key": "「設定」シート B1 の値",
+  "interval_sec": 300,
+  "houses": {
+    "192.168.1.82": "1号",
+    "192.168.1.83": "2号",
+    "192.168.1.84": "3号"
+  },
+  "outside_from": "3号",
+  "types": {
+    "InAirTemp": "temp",
+    "InAirHumid": "hum",
+    "InAirCO2": "co2",
+    "WAirTemp": "out_temp",
+    "WRadiation": "rad",
+    "InRadiation": "rad"
+  }
+}
