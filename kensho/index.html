@@ -131,6 +131,10 @@ pre.hagaki{white-space:pre-wrap;background:var(--surface);border:1px solid var(-
 table.tb{width:100%;border-collapse:collapse;font-size:.86rem}
 table.tb th,table.tb td{border-bottom:1px solid var(--line);padding:.4rem .3rem;text-align:left}
 table.tb td.num,table.tb th.num{text-align:right;font-variant-numeric:tabular-nums}
+.findrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)}
+.findrow:last-child{border-bottom:0}
+.findrow .nm{flex:1 1 160px;font-weight:700;font-size:.92rem}
+.findrow .nm small{display:block;font-weight:500;color:var(--muted);font-size:.76rem}
 .tips h3{margin-top:6px}
 .tips ol,.tips ul{padding-left:1.25rem;margin:.3rem 0}
 .tips li{margin-bottom:.35rem}
@@ -150,7 +154,8 @@ table.tb td.num,table.tb th.num{text-align:right;font-variant-numeric:tabular-nu
 
     <nav class="tabs" role="tablist" aria-label="画面の切りかえ">
         <button class="tab" role="tab" data-tab="today">今日</button>
-        <button class="tab" role="tab" data-tab="list">さがす</button>
+        <button class="tab" role="tab" data-tab="find">探しに行く</button>
+        <button class="tab" role="tab" data-tab="list">一覧</button>
         <button class="tab" role="tab" data-tab="add">登録</button>
         <button class="tab" role="tab" data-tab="log">記録</button>
         <button class="tab" role="tab" data-tab="fill">自動入力</button>
@@ -174,7 +179,44 @@ table.tb td.num,table.tb th.num{text-align:right;font-variant-numeric:tabular-nu
         </div>
     </section>
 
-    <!-- さがす -->
+    <!-- 探しに行く -->
+    <section id="tab-find" class="sec hidden" role="tabpanel">
+        <div class="card sec">
+            <h2>懸賞ページとつなぐ（3ステップ）</h2>
+            <ol class="small" style="margin:0;padding-left:1.25rem">
+                <li>下の部門ボタンで<b>懸賞ページを探す</b>（新しいタブで検索が開きます）</li>
+                <li>よさそうな懸賞のページを開いたら、ブックマークの<b>「手帳に取り込む」</b>を押す</li>
+                <li>懸賞手帳が開き、締切・賞品・当選人数などが<b>登録欄に入った状態</b>になるので、確認して「登録する」</li>
+            </ol>
+            <div class="row"><a class="bm" id="grab-bookmarklet" href="#" onclick="event.preventDefault();toast('このボタンはクリックではなく、ブックマークバーへドラッグしてください')">手帳に取り込む</a>
+                <button class="btn sm" id="btn-copy-grab">中身をコピー（スマホ用）</button></div>
+            <div class="note small" id="grab-mode"></div>
+            <details class="small muted"><summary>スマホでの入れ方</summary>
+                <ol>
+                    <li>「中身をコピー」を押す</li>
+                    <li>このページをブックマークに追加し、そのブックマークを編集して、名前を「手帳に取り込む」、URL欄をコピーした中身に置きかえる</li>
+                    <li>懸賞ページで、アドレス欄に「手帳に取り込む」と入力して候補のブックマークを押す（Chrome）／ブックマークから選ぶ（Safari）</li>
+                </ol>
+            </details>
+            <p class="small muted" style="margin:0">取り込みボタンは、<b>いま見ているページの文字を読むだけ</b>です（コピー＆貼り付けと同じ）。ほかのページを勝手に巡回したり、応募したりはしません。文字を選んでから押すと、選んだ部分だけを取り込みます。</p>
+        </div>
+        <div class="card sec">
+            <div class="sec-head"><h2>部門ごとに探す</h2><span class="small muted">Googleは直近1か月の情報にしぼって検索します</span></div>
+            <div class="list" id="find-cats"></div>
+        </div>
+        <div class="card sec">
+            <h2>当たりやすい懸賞を探す</h2>
+            <p class="small muted" style="margin:0">応募者が少なくなりやすい条件で検索します（「当たるコツ」の考え方）。</p>
+            <div class="list" id="find-special"></div>
+        </div>
+        <div class="card sec">
+            <h2>懸賞情報サイトを探す</h2>
+            <p class="small muted" style="margin:0">懸賞をまとめて紹介しているサイトを検索します。各サイトの利用規約に従って使ってください。</p>
+            <div class="row" id="find-sites"></div>
+        </div>
+    </section>
+
+    <!-- 一覧 -->
     <section id="tab-list" class="sec hidden" role="tabpanel">
         <div class="chips" id="cat-chips" aria-label="部門"></div>
         <div class="chips" id="value-chips" aria-label="賞品の金額"></div>
@@ -207,7 +249,7 @@ table.tb td.num,table.tb th.num{text-align:right;font-variant-numeric:tabular-nu
     <section id="tab-add" class="sec hidden" role="tabpanel">
         <div class="card sec">
             <div class="sec-head"><h2>ページの文章から読み取る</h2></div>
-            <p class="small muted" style="margin:0">懸賞ページの文章（応募要項）をまるごとコピーして貼り付けると、締切・当選人数・金額・応募方法・部門を読み取って下の欄に入れます。読み取り結果は必ず確認してください。</p>
+            <p class="small muted" style="margin:0">懸賞ページの文章（応募要項）をまるごとコピーして貼り付けると、締切・当選人数・金額・応募方法・部門を読み取って下の欄に入れます。読み取り結果は必ず確認してください。<br>懸賞ページから直接取り込むには「探しに行く」タブの<b>「手帳に取り込む」</b>ボタンが便利です。</p>
             <div class="field"><textarea id="paste" placeholder="ここに懸賞ページの文章を貼り付け"></textarea></div>
             <div class="row"><button class="btn primary" id="btn-parse">読み取る</button><span class="small muted" id="parse-msg"></span></div>
         </div>
@@ -660,13 +702,18 @@ function parseText(t){
         if(!best || rank>best.rank || (rank===best.rank && x.d>best.d)) best={...x,rank};
     }
     if(best) r.deadline=ymd(best.d);
+    // 賞品の行（「A賞」「特賞」「1等」などで始まる行）。あれば人数と金額はこの行から数える（見出しの「1名様に当たる！」の二重計上を防ぐ）
+    const PRIZE_LINE=/^\s*[【\[(（]?\s*(特賞|[A-ZＡ-Ｚ]賞|[一二三四五六七八九1-9]等|[一二三四五六七八九1-9]位|ダブルチャンス|W\s?チャンス)/;
+    const prizeLines=lines.filter(l=>PRIZE_LINE.test(l));
+    const src=prizeLines.length?prizeLines.join('\n'):t;
     // 当選人数
-    let total=0; for(const m of t.matchAll(/([\d,]+)\s*(名様|名|組)(?:に|へ|様|\s|$|、|。|\)|）)/g)){ const n=+m[1].replace(/,/g,''); if(n>0&&n<1e6) total+=n; }
+    let total=0; for(const m of src.matchAll(/([\d,]+)\s*(名様|名|組)(?:に|へ|様|\s|$|、|。|\)|）)/g)){ const n=+m[1].replace(/,/g,''); if(n>0&&n<1e6) total+=n; }
     if(total) r.winners=total;
-    // 金額
+    // 一番高い賞品の金額（「総額○万円」は1つの賞品の値段ではないので除く）
+    const noTotal=src.replace(/(総額|合計|総計)[^\n]{0,4}?[\d,.]+\s*万?\s*円/g,'');
     let mx=0;
-    for(const m of t.matchAll(/([\d,]+(?:\.\d+)?)\s*万\s*円/g)) mx=Math.max(mx,Math.round(parseFloat(m[1].replace(/,/g,''))*10000));
-    for(const m of t.matchAll(/([\d,]{3,})\s*円/g)) mx=Math.max(mx,+m[1].replace(/,/g,''));
+    for(const m of noTotal.matchAll(/([\d,]+(?:\.\d+)?)\s*万\s*円/g)) mx=Math.max(mx,Math.round(parseFloat(m[1].replace(/,/g,''))*10000));
+    for(const m of noTotal.matchAll(/([\d,]{3,})\s*円/g)) mx=Math.max(mx,+m[1].replace(/,/g,''));
     if(mx) r.value=mx;
     // 応募方法
     if(/ハガキ|はがき|葉書|官製|郵便はがき/.test(t)) r.method='hagaki';
@@ -684,7 +731,12 @@ function parseText(t){
     let bc='other', bn=0;
     for(const c of CATS){ if(!c.kw) continue; const g=new RegExp(c.kw.source,'g'); const n=(t.match(g)||[]).length*(c.id==='car'?2:1); if(n>bn){bn=n;bc=c.id;} }
     r.cat=bc;
-    const prize=t.match(/(?:賞品|プレゼント内容|景品)[\s:：]*([^\n]{2,60})/); if(prize) r.prize=prize[1].trim();
+    if(prizeLines.length) r.prize=prizeLines.slice(0,3).join(' / ').slice(0,100);
+    else {
+        // 行頭の「賞品：○○」、または見出し「賞品」の次の行
+        const i=lines.findIndex(l=>/^(賞品|景品|プレゼント内容|プレゼント賞品)\s*[:：]?/.test(l));
+        if(i>=0){ const rest=lines[i].replace(/^(賞品|景品|プレゼント内容|プレゼント賞品)\s*[:：]?\s*/,''); r.prize=(rest.length>=2?rest:(lines[i+1]||'')).slice(0,100); }
+    }
     return r;
 }
 
@@ -854,6 +906,118 @@ function bookmarkletCode(){
     return 'javascript:'+src.replace(/%/g,'%25').replace(/\n\s*/g,'%0A').replace(/#/g,'%23');
 }
 
+
+/* ====== 探しに行く（検索リンク） ====== */
+const FIND_Q = {
+    car:['車 プレゼント キャンペーン 応募','新車が当たる キャンペーン'],
+    travel:['旅行 プレゼント キャンペーン 応募','ペア 宿泊券 プレゼント 応募'],
+    cash:['ギフト券 当たる キャンペーン 応募','現金 プレゼント キャンペーン 応募'],
+    tech:['家電 プレゼント キャンペーン 応募','スマホ 当たる キャンペーン'],
+    hobby:['ゲーム機 プレゼント キャンペーン 応募'],
+    food:['グルメ プレゼント キャンペーン 応募','お米 プレゼント キャンペーン 応募'],
+    beauty:['コスメ プレゼント キャンペーン 応募'],
+    daily:['日用品 プレゼント キャンペーン 応募'],
+    ticket:['招待券 プレゼント キャンペーン 応募','観戦チケット プレゼント 応募'],
+    other:['プレゼントキャンペーン 応募 締切'],
+};
+const gUrl = q=>'https://www.google.com/search?tbs=qdr:m&q='+encodeURIComponent(q);
+const xUrl = q=>'https://x.com/search?f=live&q='+encodeURIComponent(q);
+function findRow(name,sub,q){
+    return `<div class="findrow"><div class="nm">${name}${sub?`<small>${esc(sub)}</small>`:''}</div>
+        <a class="btn sm primary" href="${esc(gUrl(q))}" target="_blank" rel="noopener">Googleで探す</a>
+        <a class="btn sm" href="${esc(xUrl(q.replace(/ 応募$/,'')))}" target="_blank" rel="noopener">Xで探す</a></div>`;
+}
+function renderFind(){
+    const y=new Date().getFullYear(), pref=S.profile.pref;
+    F('find-cats').innerHTML=CATS.map(c=>(FIND_Q[c.id]||[]).map((q,i)=>findRow(i?'':`${c.icon} ${c.name}`, q, q+' '+y)).join('')).join('');
+    const sp=[
+        ['📮 ハガキで応募する懸賞','ハガキは応募者が少なめ','ハガキ 応募 プレゼント 締切 '+y],
+        ['🧾 レシート・購入で応募する懸賞','買った人だけが応募できる','レシート 応募 キャンペーン '+y],
+        ['🔁 毎日応募できる懸賞','続けるほどチャンスが増える','毎日応募 キャンペーン '+y],
+        ['👥 当選人数が多い懸賞','1,000名様以上など','1000名様 プレゼント キャンペーン '+y],
+        ['✍️ アンケートつきの懸賞','手間があるぶん応募者が少なめ','アンケート プレゼント キャンペーン '+y],
+        pref?['📍 '+pref+'在住の方限定','地域限定は応募できる人が少ない',pref+' 在住 プレゼント キャンペーン '+y]
+            :['📍 地域限定の懸賞','「自動入力」タブで都道府県を保存すると、お住まいの地域で探せます','在住の方限定 プレゼント キャンペーン '+y],
+        ['💎 高額賞品の懸賞','車・旅行・現金など（応募者は多め）','総額 万円 豪華賞品 キャンペーン 応募 '+y],
+    ];
+    F('find-special').innerHTML=sp.map(([n,sub,q])=>findRow(n,sub,q)).join('');
+    F('find-sites').innerHTML=['懸賞生活','懸賞なび','チャンスイット','懸賞 情報サイト おすすめ'].map(n=>`<a class="btn sm" href="https://www.google.com/search?q=${encodeURIComponent(n)}" target="_blank" rel="noopener">「${esc(n)}」を検索</a>`).join('');
+    F('grab-bookmarklet').href=grabBookmarkletCode();
+    F('grab-mode').innerHTML = /^https?:$/.test(location.protocol)
+        ? '✅ この懸賞手帳はネット上で開かれているので、取り込みボタンを押すと<b>懸賞手帳が自動で開いて登録欄に入ります</b>。'
+        : '📋 この懸賞手帳はファイルとして開かれているため、取り込みボタンを押すと<b>ページの内容がコピー</b>されます。「登録」タブの欄に貼り付けて「読み取る」を押してください。<br>GitHub Pages など<b>ネット上で開いてから</b>ボタンを入れ直すと、自動で手帳が開くようになります。';
+}
+
+/* ====== 取り込み（ブックマークレット本体） ======
+   いま開いている懸賞ページの「題名・URL・応募要項らしい文章」だけを読み、懸賞手帳へ渡す。
+   この関数だけで動くように書いてあります（外の変数を使わない）。 */
+function kenshoGrab(app){
+    var sel=String(window.getSelection?window.getSelection():'').trim();
+    var body=sel||(document.body&&document.body.innerText)||'';
+    var lines=body.split(/\n+/).map(function(l){return l.replace(/\s+/g,' ').trim();}).filter(Boolean);
+    var out=lines;
+    if(!sel){
+        var KW=/応募|締切|締め切り|〆切|期間|期限|名様|名に|賞品|景品|プレゼント|当選|対象商品|在住|レシート|ハガキ|はがき|毎日|万円|円分|円相当|抽選/;
+        var keep=[];
+        lines.forEach(function(l,i){ if(KW.test(l)&&l.length<400){ for(var j=Math.max(0,i-1);j<=Math.min(lines.length-1,i+1);j++) keep[j]=true; } });
+        out=lines.filter(function(l,i){return keep[i];});
+        if(!out.length) out=lines.slice(0,60);
+    }
+    var text=out.join('\n'); if(text.length>3000) text=text.slice(0,3000);
+    var og=document.querySelector('meta[property="og:title"]');
+    var title=((og&&og.content)||document.title||'').replace(/\s+/g,' ').trim().slice(0,120);
+    var data={v:1,t:title,u:location.href,s:text};
+    if(/^https?:/.test(app)){
+        var url=app+'#import='+encodeURIComponent(JSON.stringify(data));
+        var w=window.open(url,'_blank');
+        if(!w) location.href=url;
+        return;
+    }
+    var all=title+'\n'+location.href+'\n'+text;
+    var ta=document.createElement('textarea'); ta.value=all; ta.setAttribute('style','position:fixed;top:-1000px');
+    document.body.appendChild(ta); ta.select();
+    try{ document.execCommand('copy'); }catch(e){}
+    ta.remove();
+    try{ navigator.clipboard&&navigator.clipboard.writeText(all).catch(function(){}); }catch(e){}
+    alert('懸賞手帳: このページの内容をコピーしました。\n懸賞手帳の「登録」タブの欄に貼り付けて「読み取る」を押してください。');
+}
+function grabBookmarkletCode(){
+    const app=location.href.split('#')[0];
+    const src='('+kenshoGrab.toString()+')('+JSON.stringify(app)+');void 0';
+    return 'javascript:'+src.replace(/%/g,'%25').replace(/\n\s*/g,'%0A').replace(/#/g,'%23');
+}
+function normUrl(u){
+    try{ const x=new URL(u); x.hash=''; [...x.searchParams.keys()].filter(k=>/^utm_|^fbclid$|^gclid$/.test(k)).forEach(k=>x.searchParams.delete(k)); return x.toString().replace(/\/$/,''); }
+    catch(e){ return String(u||'').replace(/#.*$/,'').replace(/\/$/,''); }
+}
+function handleImport(){
+    const m=location.hash.match(/^#import=(.+)$/); if(!m) return;
+    history.replaceState(null,'',location.pathname+location.search);
+    let d; try{ d=JSON.parse(decodeURIComponent(m[1])); }catch(e){ toast('取り込みに失敗しました。ページの文章をコピーして貼り付けてください'); return; }
+    if(!d || typeof d.s!=='string') return;
+    const url=typeof d.u==='string' && /^https?:\/\//.test(d.u) ? d.u : '';
+    const dup=url && S.campaigns.find(c=>c.url && normUrl(c.url)===normUrl(url));
+    S.ui.tab='add'; save(); render();
+    if(dup){
+        setForm(dup);
+        F('parse-msg').textContent='この懸賞はもう登録されています。内容を変える場合は下で編集してください';
+        toast('登録済みの懸賞です');
+        return;
+    }
+    let title=String(d.t||'').trim(), sponsor='';
+    const parts=title.split(/\s*[｜|]\s*/).filter(Boolean);
+    if(parts.length>1){ title=parts[0]; const last=parts[parts.length-1]; if(last.length<=30) sponsor=last; }
+    setForm({});
+    F('paste').value=[title,url,d.s].filter(Boolean).join('\n');
+    F('btn-parse').click();
+    if(title) F('k-title').value=title.slice(0,80);
+    if(url) F('k-url').value=url;
+    if(sponsor && !F('k-sponsor').value) F('k-sponsor').value=sponsor;
+    updateFormScore();
+    F('parse-msg').textContent='懸賞ページから取り込みました。'+F('parse-msg').textContent;
+    window.scrollTo({top:0});
+}
+
 /* ====== 自動入力タブ ====== */
 const PF=['last','first','lastKana','firstKana','zip','pref','city','addr','building','tel','email','birth','gender'];
 function renderFill(){
@@ -894,6 +1058,7 @@ function render(){
     if(tab==='list') renderList();
     if(tab==='log') renderLog();
     if(tab==='fill') renderFill();
+    if(tab==='find') renderFind();
 }
 function onCardAction(act,id){
     const c=S.campaigns.find(x=>x.id===id); if(!c) return;
@@ -947,6 +1112,8 @@ function bind(){
         save(); renderFill(); F('profile-msg').textContent='保存しました。ブックマークを入れ直してください'; toast('保存しました');
     });
     F('btn-copy-bm').addEventListener('click',()=>copyText(bookmarkletCode()));
+    F('btn-copy-grab').addEventListener('click',()=>copyText(grabBookmarkletCode()));
+    window.addEventListener('hashchange',handleImport);
     F('btn-copy-hagaki').addEventListener('click',()=>copyText(F('hagaki').textContent));
     F('btn-export').addEventListener('click',()=>{
         const blob=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});
@@ -986,6 +1153,7 @@ F('today-label').textContent=new Date().toLocaleDateString('ja-JP',{year:'numeri
 F('f-q').value=S.ui.q||'';
 bind();
 render();
+handleImport();
 </script>
 </body>
 </html>
