@@ -2,8 +2,9 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>懸賞手帳</title>
+<meta name="claude:search" content="国内の懸賞を部門別（車・旅行・現金・家電・食品など）に整理する懸賞管理アプリ。当たりやすさの目安、締切や毎日応募の管理、応募フォームへの名前や住所の入力補助、懸賞ページの取り込みができる。紅白の朱色を基調にした手帳風の画面。">
 <meta name="description" content="国内の懸賞を部門別に整理し、当たりやすさを見える化。応募フォームの入力を手伝う懸賞管理アプリ">
 <meta name="theme-color" content="#a8321e">
 <style>
@@ -139,6 +140,9 @@ table.tb td.num,table.tb th.num{text-align:right;font-variant-numeric:tabular-nu
 .tips ol,.tips ul{padding-left:1.25rem;margin:.3rem 0}
 .tips li{margin-bottom:.35rem}
 .src{font-size:.76rem;color:var(--muted)}
+.askbg{position:fixed;inset:0;background:rgba(20,12,8,.45);display:grid;place-items:center;z-index:30;padding:16px}
+.askbox{background:var(--surface);color:var(--ink);border-radius:14px;padding:18px;max-width:420px;width:100%;box-shadow:var(--shadow)}
+.askbox p{margin:0 0 14px;font-weight:600}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:.6rem 1rem;border-radius:10px;font-size:.88rem;z-index:20;box-shadow:var(--shadow);max-width:90vw}
 </style>
 </head>
@@ -541,7 +545,7 @@ function card(c){
         ${c.memo?`<div class="memo">${esc(c.memo)}</div>`:''}
         <details class="why"><summary>当たりやすさの理由</summary><ul>${sc.reasons.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><div>※応募者数は公表されないことが多く、確率ではなく目安です。</div></details>
         <div class="acts">
-            <button class="btn sm primary" data-act="open" ${c.url?'':'disabled title="URLが未登録です"'}>応募ページを開く</button>
+            ${/^https?:\/\//i.test(c.url||'')?`<a class="btn sm primary" href="${esc(c.url)}" target="_blank" rel="noopener">応募ページを開く</a>`:'<button class="btn sm primary" disabled title="URLが未登録です">応募ページを開く</button>'}
             <button class="btn sm" data-act="applied" ${canApply?'':'disabled'}>${c.daily?'今日応募した':'応募した'}</button>
             ${c.status!=='won'?'<button class="btn sm gold" data-act="won">当選した！</button>':''}
             <details class="more"><summary class="btn sm">その他</summary><div class="row">
@@ -943,9 +947,9 @@ function renderFind(){
     F('find-special').innerHTML=sp.map(([n,sub,q])=>findRow(n,sub,q)).join('');
     F('find-sites').innerHTML=['懸賞生活','懸賞なび','チャンスイット','懸賞 情報サイト おすすめ'].map(n=>`<a class="btn sm" href="https://www.google.com/search?q=${encodeURIComponent(n)}" target="_blank" rel="noopener">「${esc(n)}」を検索</a>`).join('');
     F('grab-bookmarklet').href=grabBookmarkletCode();
-    F('grab-mode').innerHTML = /^https?:$/.test(location.protocol)
+    F('grab-mode').innerHTML = CAN_OPEN_APP
         ? '✅ この懸賞手帳はネット上で開かれているので、取り込みボタンを押すと<b>懸賞手帳が自動で開いて登録欄に入ります</b>。'
-        : '📋 この懸賞手帳はファイルとして開かれているため、取り込みボタンを押すと<b>ページの内容がコピー</b>されます。「登録」タブの欄に貼り付けて「読み取る」を押してください。<br>GitHub Pages など<b>ネット上で開いてから</b>ボタンを入れ直すと、自動で手帳が開くようになります。';
+        : '📋 この懸賞手帳はファイルや claude.ai の中で開かれているため、取り込みボタンを押すと<b>ページの内容がコピー</b>されます。「登録」タブの欄に貼り付けて「読み取る」を押してください。<br>GitHub Pages など<b>ネット上で開いてから</b>ボタンを入れ直すと、自動で手帳が開くようになります。';
 }
 
 /* ====== 取り込み（ブックマークレット本体） ======
@@ -981,8 +985,10 @@ function kenshoGrab(app){
     try{ navigator.clipboard&&navigator.clipboard.writeText(all).catch(function(){}); }catch(e){}
     alert('懸賞手帳: このページの内容をコピーしました。\n懸賞手帳の「登録」タブの欄に貼り付けて「読み取る」を押してください。');
 }
+const IN_FRAME=(()=>{ try{ return window.self!==window.top; }catch(e){ return true; } })();
+const CAN_OPEN_APP = /^https?:$/.test(location.protocol) && !IN_FRAME;
 function grabBookmarkletCode(){
-    const app=location.href.split('#')[0];
+    const app=CAN_OPEN_APP ? location.href.split('#')[0] : '';
     const src='('+kenshoGrab.toString()+')('+JSON.stringify(app)+');void 0';
     return 'javascript:'+src.replace(/%/g,'%25').replace(/\n\s*/g,'%0A').replace(/#/g,'%23');
 }
@@ -1043,6 +1049,19 @@ function renderFill(){
 }
 
 /* ====== 操作 ====== */
+// 確認ダイアログ（ブラウザの confirm が使えない画面でも動くよう、ページ内に出す）
+function ask(msg){
+    return new Promise(res=>{
+        const bg=document.createElement('div'); bg.className='askbg';
+        bg.innerHTML='<div class="askbox" role="alertdialog" aria-modal="true"><p></p><div class="row" style="justify-content:flex-end"><button class="btn" data-a="0">やめる</button><button class="btn primary" data-a="1">はい</button></div></div>';
+        bg.querySelector('p').textContent=msg;
+        const done=v=>{ bg.remove(); document.removeEventListener('keydown',key); res(v); };
+        const key=e=>{ if(e.key==='Escape') done(false); };
+        bg.addEventListener('click',e=>{ const b=e.target.closest('[data-a]'); if(b) done(b.dataset.a==='1'); else if(e.target===bg) done(false); });
+        document.addEventListener('keydown',key);
+        document.body.appendChild(bg); bg.querySelector('[data-a="1"]').focus();
+    });
+}
 function toast(msg){
     const t=document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),2600);
 }
@@ -1064,7 +1083,6 @@ function onCardAction(act,id){
     const c=S.campaigns.find(x=>x.id===id); if(!c) return;
     const now=new Date(); const iso=ymd(now)+'T'+pad(now.getHours())+':'+pad(now.getMinutes());
     switch(act){
-        case 'open': if(c.url) window.open(c.url,'_blank','noopener'); return;
         case 'applied':
             if(c.daily && enteredOn(c,todayStr())) return;
             S.entries.push({cid:c.id,at:iso}); c.status='applied'; toast(c.daily?'今日の応募を記録しました。また明日！':'応募を記録しました'); break;
@@ -1072,7 +1090,7 @@ function onCardAction(act,id){
         case 'lost': c.status='lost'; break;
         case 'reset': c.status='open'; delete c.wonAt; break;
         case 'edit': setForm(c); S.ui.tab='add'; save(); render(); window.scrollTo({top:0}); return;
-        case 'del': if(!confirm(`「${c.title}」を削除しますか？`)) return; S.campaigns=S.campaigns.filter(x=>x.id!==id); S.entries=S.entries.filter(e=>e.cid!==id); break;
+        case 'del': ask(`「${c.title}」を削除しますか？`).then(ok=>{ if(!ok) return; S.campaigns=S.campaigns.filter(x=>x.id!==id); S.entries=S.entries.filter(e=>e.cid!==id); save(); render(); }); return;
     }
     save(); render();
 }
@@ -1118,10 +1136,12 @@ function bind(){
     F('btn-export').addEventListener('click',()=>{
         const blob=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});
         const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='懸賞手帳_'+todayStr()+'.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+        // ダウンロードが禁止された画面（claude.ai の中など）でも移せるよう、同じ中身をコピーもしておく
+        navigator.clipboard?.writeText(JSON.stringify(S)).then(()=>toast('書き出しました（同じ内容をコピーもしました）'),()=>{});
     });
     F('import-file').addEventListener('change',async e=>{
         const f=e.target.files[0]; if(!f) return;
-        try{ const d=JSON.parse(await f.text()); if(!Array.isArray(d.campaigns)) throw 0; if(!confirm('いまのデータを、読み込んだデータで置きかえますか？')) return; S=d; S.entries||=[]; S.profile||={}; S.ui=Object.assign({cat:'all',value:0,status:'todo',method:'',sort:'score',q:'',tab:'today'},d.ui||{}); save(); render(); toast('読み込みました'); }
+        try{ const d=JSON.parse(await f.text()); if(!Array.isArray(d.campaigns)) throw 0; if(!(await ask('いまのデータを、読み込んだデータで置きかえますか？'))) return; S=d; S.entries||=[]; S.profile||={}; S.ui=Object.assign({cat:'all',value:0,status:'todo',method:'',sort:'score',q:'',tab:'today'},d.ui||{}); save(); render(); toast('読み込みました'); }
         catch(_){ toast('読み込めませんでした（懸賞手帳で書き出したファイルを選んでください）'); }
         e.target.value='';
     });
@@ -1137,9 +1157,9 @@ function bind(){
         const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//kensho-techo//JA','CALSCALE:GREGORIAN',...ev,'END:VCALENDAR'].join('\r\n');
         const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'})); a.download='懸賞の締切.ics'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
     });
-    F('btn-del-sample').addEventListener('click',()=>{
+    F('btn-del-sample').addEventListener('click',async()=>{
         const n=S.campaigns.filter(c=>c.sample).length; if(!n){ toast('サンプルはもうありません'); return; }
-        if(!confirm(`サンプル${n}件を削除しますか？`)) return;
+        if(!(await ask(`サンプル${n}件を削除しますか？`))) return;
         const ids=new Set(S.campaigns.filter(c=>c.sample).map(c=>c.id));
         S.campaigns=S.campaigns.filter(c=>!c.sample); S.entries=S.entries.filter(e=>!ids.has(e.cid)); save(); render(); toast('サンプルを削除しました');
     });
