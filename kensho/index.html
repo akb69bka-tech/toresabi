@@ -1049,6 +1049,19 @@ function renderFill(){
 }
 
 /* ====== 操作 ====== */
+// ファイル保存: claude.ai の中では downloads 機能、それ以外（GitHub Pages・ファイル）では通常のダウンロード
+const HOSTED = !!(window.claude && typeof window.claude.use==='function');
+let DL=null;
+if(HOSTED){ window.claude.use('downloads').then(d=>{ DL=d; }).catch(()=>{}); }
+async function saveFile(name,text,mime){
+    if(HOSTED){
+        if(!DL){ toast('この画面ではファイルを保存できません。ブラウザで開いたアプリから保存してください'); return; }
+        try{ await DL.save({filename:name,data:text}); toast('保存しました'); }
+        catch(e){ if(!e || e.code!=='declined') toast('保存できませんでした'+(e&&e.code==='rate_limited'?'。少し待ってからもう一度押してください':'')); }
+        return;
+    }
+    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:mime})); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
 // 確認ダイアログ（ブラウザの confirm が使えない画面でも動くよう、ページ内に出す）
 function ask(msg){
     return new Promise(res=>{
@@ -1134,10 +1147,7 @@ function bind(){
     window.addEventListener('hashchange',handleImport);
     F('btn-copy-hagaki').addEventListener('click',()=>copyText(F('hagaki').textContent));
     F('btn-export').addEventListener('click',()=>{
-        const blob=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});
-        const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='懸賞手帳_'+todayStr()+'.json'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
-        // ダウンロードが禁止された画面（claude.ai の中など）でも移せるよう、同じ中身をコピーもしておく
-        navigator.clipboard?.writeText(JSON.stringify(S)).then(()=>toast('書き出しました（同じ内容をコピーもしました）'),()=>{});
+        saveFile('kensho-techo_'+todayStr()+'.json', JSON.stringify(S,null,1), 'application/json');
     });
     F('import-file').addEventListener('change',async e=>{
         const f=e.target.files[0]; if(!f) return;
@@ -1155,7 +1165,7 @@ function bind(){
             'SUMMARY:'+icsEsc('【懸賞締切】'+c.title),'DESCRIPTION:'+icsEsc((c.prize||'')+(c.url?'\n'+c.url:'')),
             'BEGIN:VALARM','TRIGGER:-P1D','ACTION:DISPLAY','DESCRIPTION:'+icsEsc('明日締切: '+c.title),'END:VALARM','END:VEVENT'].join('\r\n'));
         const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//kensho-techo//JA','CALSCALE:GREGORIAN',...ev,'END:VCALENDAR'].join('\r\n');
-        const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar'})); a.download='懸賞の締切.ics'; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+        saveFile('kensho-deadlines.ics', ics, 'text/calendar');
     });
     F('btn-del-sample').addEventListener('click',async()=>{
         const n=S.campaigns.filter(c=>c.sample).length; if(!n){ toast('サンプルはもうありません'); return; }
