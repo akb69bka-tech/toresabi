@@ -1,0 +1,1280 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>懸賞手帳</title>
+<meta name="claude:search" content="国内の懸賞を部門別（車・旅行・現金・家電・食品など）に整理する懸賞管理アプリ。当たりやすさの目安、締切や毎日応募の管理、応募フォームへの名前や住所の入力補助、懸賞ページの取り込みができる。紅白の朱色を基調にした手帳風の画面。">
+<meta name="description" content="国内の懸賞を部門別に整理し、当たりやすさを見える化。応募フォームの入力を手伝う懸賞管理アプリ">
+<meta name="theme-color" content="#a8321e">
+<meta name="kensho-app" content="1">
+<style>
+/* レイアウト: 1カラムの手帳。上に「今日やること」、部門チップで絞り込み、カードで懸賞を並べる。
+   色: 紅白の朱を基調に、高額・車の賞品だけ金色で目立たせる。 */
+:root{
+    --bg:#f6f1ec; --surface:#ffffff; --surface-2:#efe7df; --ink:#2a1d17; --muted:#6e5d53; --line:#e2d6cb;
+    --accent:#a8321e; --accent-ink:#ffffff; --accent-soft:#f6e1da;
+    --gold:#8a6100; --gold-bg:#fbf0d2; --gold-line:#e5c676;
+    --ok:#1f6b45; --ok-bg:#dff1e6; --warn:#9a4b00; --warn-bg:#fde9d3; --danger:#b42318;
+    --shadow:0 1px 2px rgba(42,29,23,.06),0 6px 20px rgba(42,29,23,.07);
+    --font:'Hiragino Kaku Gothic ProN','Hiragino Sans','Noto Sans JP','Yu Gothic UI','Yu Gothic','Meiryo',sans-serif;
+    --r:12px;
+}
+@media (prefers-color-scheme: dark){
+    :root{
+        --bg:#17110e; --surface:#211915; --surface-2:#2c221d; --ink:#f1e8e2; --muted:#b5a398; --line:#3a2e28;
+        --accent:#f08a72; --accent-ink:#2a0e07; --accent-soft:#3d221b;
+        --gold:#f0c862; --gold-bg:#33290f; --gold-line:#6e5718;
+        --ok:#7fd3a4; --ok-bg:#163325; --warn:#f2b26b; --warn-bg:#3a2611; --danger:#ff8f84;
+        --shadow:0 1px 2px rgba(0,0,0,.35),0 6px 20px rgba(0,0,0,.3);
+        color-scheme:dark;
+    }
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.7;-webkit-font-smoothing:antialiased;padding-inline:14px}
+.wrap{max-width:760px;margin:0 auto;padding-block:16px 120px;display:flex;flex-direction:column;gap:18px}
+h1,h2,h3{margin:0;line-height:1.35}
+h2{font-size:1.15rem} h3{font-size:1rem}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.muted{color:var(--muted)} .small{font-size:.82rem}
+.hidden{display:none!important}
+
+/* ヘッダー */
+.top{display:flex;align-items:center;gap:12px}
+.seal{width:42px;height:42px;flex-shrink:0;border:2px solid var(--accent);color:var(--accent);border-radius:8px;display:grid;place-items:center;font-weight:800;font-size:1.25rem;transform:rotate(-4deg)}
+.top h1{font-size:1.4rem}
+.top .sub{font-size:.8rem;color:var(--muted)}
+
+/* タブ */
+.tabs{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding-block:6px;margin-inline:-14px;padding-inline:14px;border-bottom:1px solid var(--line)}
+.tabs::-webkit-scrollbar{display:none}
+.tab{border:0;background:transparent;border-radius:999px;padding:.4rem .9rem;font-size:.9rem;white-space:nowrap;color:var(--muted);font-weight:600;min-height:40px}
+.tab[aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
+
+/* 共通部品 */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:14px}
+.sec{display:flex;flex-direction:column;gap:12px}
+.sec-head{display:flex;align-items:flex-end;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:.4rem .9rem;font-size:.86rem;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:.35rem;min-height:40px;text-decoration:none;color:var(--ink)}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.gold{background:var(--gold-bg);border-color:var(--gold-line);color:var(--gold)}
+.btn.sm{min-height:34px;padding:.2rem .7rem;font-size:.8rem}
+.btn.danger{color:var(--danger)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chips{display:flex;gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-14px;padding-inline:14px;padding-block:2px}
+.chips::-webkit-scrollbar{display:none}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:.25rem .8rem;font-size:.84rem;white-space:nowrap;min-height:36px;flex-shrink:0;display:inline-flex;align-items:center;gap:.3rem}
+.chip[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.chip.gold[aria-pressed="true"]{background:var(--gold);border-color:var(--gold);color:var(--surface)}
+.chip .n{font-size:.72rem;opacity:.75}
+.badge{display:inline-block;font-size:.72rem;padding:.05rem .5rem;border-radius:999px;background:var(--surface-2);color:var(--muted);white-space:nowrap;font-weight:600}
+.badge.gold{background:var(--gold-bg);color:var(--gold)}
+.badge.ok{background:var(--ok-bg);color:var(--ok)}
+.badge.warn{background:var(--warn-bg);color:var(--warn)}
+.badge.red{background:var(--accent-soft);color:var(--accent)}
+
+/* 集計タイル */
+.tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+@media (max-width:520px){.tiles{grid-template-columns:repeat(2,1fr)}}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.tile .k{font-size:.74rem;color:var(--muted);font-weight:600}
+.tile .v{font-size:1.35rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.3}
+.tile .v small{font-size:.75rem;font-weight:600;color:var(--muted);margin-left:2px}
+
+/* 懸賞カード */
+.list{display:flex;flex-direction:column;gap:10px}
+.kc{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--shadow);padding:12px 14px;display:grid;grid-template-columns:1fr auto;gap:4px 12px}
+.kc.high{border-color:var(--gold-line);background:linear-gradient(180deg,var(--gold-bg),var(--surface) 70%)}
+.kc .title{font-weight:700;font-size:1rem;line-height:1.45}
+.kc .meta{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.kc .prize{grid-column:1/-1;font-size:.9rem}
+.kc .prize b{font-variant-numeric:tabular-nums}
+.kc .memo{grid-column:1/-1;font-size:.8rem;color:var(--muted);white-space:pre-wrap}
+.kc .acts{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.kc details.more{display:contents}
+.kc details.more summary{list-style:none}
+.kc details.more summary::-webkit-details-marker{display:none}
+.kc details.more[open] .row{flex-basis:100%}
+.kc .warnline{grid-column:1/-1;font-size:.8rem;color:var(--warn);background:var(--warn-bg);border-radius:8px;padding:.3rem .6rem}
+.score{width:58px;text-align:center;border-radius:10px;padding:4px 0;align-self:start;cursor:help}
+.score .num{font-size:1.25rem;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.score .lv{font-size:.68rem;font-weight:700}
+.score.hi{background:var(--ok-bg);color:var(--ok)}
+.score.mid{background:var(--warn-bg);color:var(--warn)}
+.score.lo{background:var(--surface-2);color:var(--muted)}
+details.why{grid-column:1/-1;font-size:.8rem;color:var(--muted)}
+details.why summary{cursor:pointer;width:max-content}
+details.why ul{margin:.2rem 0 0;padding-left:1.2rem}
+.empty{text-align:center;color:var(--muted);padding:28px 10px;border:1px dashed var(--line);border-radius:var(--r)}
+
+/* フォーム */
+.form{display:grid;grid-template-columns:1fr 1fr;gap:10px 12px}
+@media (max-width:520px){.form{grid-template-columns:1fr}}
+.form .full{grid-column:1/-1}
+.field{display:flex;flex-direction:column;gap:3px}
+.field label,.field .lab{font-size:.8rem;font-weight:700;color:var(--muted)}
+.field input,.field select,.field textarea{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:.45rem .6rem;min-height:40px;width:100%}
+.field textarea{min-height:90px;resize:vertical}
+.checks{display:flex;flex-wrap:wrap;gap:6px 14px}
+.checks label{display:flex;align-items:center;gap:6px;font-size:.88rem;font-weight:500;color:var(--ink)}
+.note{font-size:.82rem;background:var(--surface-2);border-radius:10px;padding:10px 12px;line-height:1.75}
+.note.warn{background:var(--warn-bg);color:var(--ink)}
+.note ul,.note ol{margin:.3rem 0;padding-left:1.25rem}
+.bm{display:inline-block;background:var(--accent);color:var(--accent-ink);font-weight:800;border-radius:10px;padding:.55rem 1.1rem;text-decoration:none;cursor:grab}
+.copyrow{display:flex;gap:6px;flex-wrap:wrap}
+.copyrow button{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:.2rem .75rem;font-size:.8rem;min-height:34px}
+pre.hagaki{white-space:pre-wrap;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px;font-family:inherit;margin:0;font-size:.9rem}
+table.tb{width:100%;border-collapse:collapse;font-size:.86rem}
+table.tb th,table.tb td{border-bottom:1px solid var(--line);padding:.4rem .3rem;text-align:left}
+table.tb td.num,table.tb th.num{text-align:right;font-variant-numeric:tabular-nums}
+.findrow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line)}
+.findrow:last-child{border-bottom:0}
+.findrow .nm{flex:1 1 160px;font-weight:700;font-size:.92rem}
+.findrow .nm small{display:block;font-weight:500;color:var(--muted);font-size:.76rem}
+.tips h3{margin-top:6px}
+.tips ol,.tips ul{padding-left:1.25rem;margin:.3rem 0}
+.tips li{margin-bottom:.35rem}
+.src{font-size:.76rem;color:var(--muted)}
+.askbg{position:fixed;inset:0;background:rgba(20,12,8,.45);display:grid;place-items:center;z-index:30;padding:16px}
+.askbox{background:var(--surface);color:var(--ink);border-radius:14px;padding:18px;max-width:420px;width:100%;box-shadow:var(--shadow)}
+.askbox p{margin:0 0 14px;font-weight:600}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:.6rem 1rem;border-radius:10px;font-size:.88rem;z-index:20;box-shadow:var(--shadow);max-width:90vw}
+</style>
+</head>
+<body>
+<div class="wrap">
+    <header class="top">
+        <div class="seal" aria-hidden="true">懸</div>
+        <div>
+            <h1>懸賞手帳</h1>
+            <div class="sub" id="today-label"></div>
+        </div>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="画面の切りかえ">
+        <button class="tab" role="tab" data-tab="today">今日</button>
+        <button class="tab" role="tab" data-tab="find">探しに行く</button>
+        <button class="tab" role="tab" data-tab="list">一覧</button>
+        <button class="tab" role="tab" data-tab="add">登録</button>
+        <button class="tab" role="tab" data-tab="log">記録</button>
+        <button class="tab" role="tab" data-tab="fill">自動入力</button>
+        <button class="tab" role="tab" data-tab="tips">当たるコツ</button>
+    </nav>
+
+    <!-- 今日 -->
+    <section id="tab-today" class="sec" role="tabpanel">
+        <div class="tiles" id="tiles"></div>
+        <div class="sec">
+            <div class="sec-head"><h2>締切が近い（3日以内）</h2></div>
+            <div class="list" id="today-deadline"></div>
+        </div>
+        <div class="sec">
+            <div class="sec-head"><h2>今日の毎日応募</h2><span class="small muted">1日1回応募できる懸賞。続けるほど当たる回数が増えます</span></div>
+            <div class="list" id="today-daily"></div>
+        </div>
+        <div class="sec">
+            <div class="sec-head"><h2>高額・車の注目賞品</h2></div>
+            <div class="list" id="today-high"></div>
+        </div>
+    </section>
+
+    <!-- 探しに行く -->
+    <section id="tab-find" class="sec hidden" role="tabpanel">
+        <div class="card sec">
+            <h2>懸賞ページとつなぐ（3ステップ）</h2>
+            <ol class="small" style="margin:0;padding-left:1.25rem">
+                <li>下の部門ボタンで<b>懸賞ページを探す</b>（新しいタブで検索が開きます）</li>
+                <li>よさそうな懸賞のページを開いたら、ブックマークの<b>「手帳に取り込む」</b>を押す</li>
+                <li>懸賞手帳が開き、締切・賞品・当選人数などが<b>登録欄に入った状態</b>になるので、確認して「登録する」</li>
+            </ol>
+            <div class="row"><a class="bm" id="grab-bookmarklet" href="#" onclick="event.preventDefault();toast('このボタンはクリックではなく、ブックマークバーへドラッグしてください')">手帳に取り込む</a>
+                <button class="btn sm" id="btn-copy-grab">中身をコピー（スマホ用）</button></div>
+            <div class="note small" id="grab-mode"></div>
+            <details class="small muted"><summary>スマホでの入れ方</summary>
+                <ol>
+                    <li>「中身をコピー」を押す</li>
+                    <li>このページをブックマークに追加し、そのブックマークを編集して、名前を「手帳に取り込む」、URL欄をコピーした中身に置きかえる</li>
+                    <li>懸賞ページで、アドレス欄に「手帳に取り込む」と入力して候補のブックマークを押す（Chrome）／ブックマークから選ぶ（Safari）</li>
+                </ol>
+            </details>
+            <p class="small muted" style="margin:0">取り込みボタンは、<b>いま見ているページの文字を読むだけ</b>です（コピー＆貼り付けと同じ）。ほかのページを勝手に巡回したり、応募したりはしません。文字を選んでから押すと、選んだ部分だけを取り込みます。</p>
+        </div>
+        <div class="card sec">
+            <div class="sec-head"><h2>部門ごとに探す</h2><span class="small muted">Googleは直近1か月の情報にしぼって検索します</span></div>
+            <div class="list" id="find-cats"></div>
+        </div>
+        <div class="card sec">
+            <h2>当たりやすい懸賞を探す</h2>
+            <p class="small muted" style="margin:0">応募者が少なくなりやすい条件で検索します（「当たるコツ」の考え方）。</p>
+            <div class="list" id="find-special"></div>
+        </div>
+        <div class="card sec">
+            <h2>懸賞情報サイトを探す</h2>
+            <p class="small muted" style="margin:0">懸賞をまとめて紹介しているサイトを検索します。各サイトの利用規約に従って使ってください。</p>
+            <div class="row" id="find-sites"></div>
+        </div>
+    </section>
+
+    <!-- 一覧 -->
+    <section id="tab-list" class="sec hidden" role="tabpanel">
+        <div class="chips" id="cat-chips" aria-label="部門"></div>
+        <div class="chips" id="value-chips" aria-label="賞品の金額"></div>
+        <div class="row">
+            <div class="field" style="flex:1 1 140px"><label for="f-status">状態</label>
+                <select id="f-status">
+                    <option value="todo">これから応募</option>
+                    <option value="applied">応募済み</option>
+                    <option value="won">当選</option>
+                    <option value="ended">締切済み・落選</option>
+                    <option value="all">すべて</option>
+                </select></div>
+            <div class="field" style="flex:1 1 140px"><label for="f-method">応募方法</label>
+                <select id="f-method"><option value="">すべて</option></select></div>
+            <div class="field" style="flex:1 1 140px"><label for="f-sort">並べ方</label>
+                <select id="f-sort">
+                    <option value="score">当たりやすい順</option>
+                    <option value="deadline">締切が近い順</option>
+                    <option value="value">賞品が高い順</option>
+                    <option value="new">登録が新しい順</option>
+                </select></div>
+            <div class="field" style="flex:2 1 200px"><label for="f-q">キーワード</label>
+                <input id="f-q" type="search" placeholder="賞品名・主催者など"></div>
+        </div>
+        <div class="small muted" id="list-count"></div>
+        <div class="list" id="list"></div>
+    </section>
+
+    <!-- 登録 -->
+    <section id="tab-add" class="sec hidden" role="tabpanel">
+        <div class="card sec">
+            <div class="sec-head"><h2>ページの文章から読み取る</h2></div>
+            <p class="small muted" style="margin:0">懸賞ページの文章（応募要項）をまるごとコピーして貼り付けると、締切・当選人数・金額・応募方法・部門を読み取って下の欄に入れます。読み取り結果は必ず確認してください。<br>懸賞ページから直接取り込むには「探しに行く」タブの<b>「手帳に取り込む」</b>ボタンが便利です。</p>
+            <div class="field"><textarea id="paste" placeholder="ここに懸賞ページの文章を貼り付け"></textarea></div>
+            <div class="row"><button class="btn primary" id="btn-parse">読み取る</button><span class="small muted" id="parse-msg"></span></div>
+        </div>
+        <form class="card form" id="form" autocomplete="off">
+            <div class="full sec-head"><h2 id="form-title">懸賞を登録</h2><button type="button" class="btn sm hidden" id="btn-cancel-edit">編集をやめる</button></div>
+            <input type="hidden" id="k-id">
+            <div class="field full"><label for="k-title">懸賞の名前 *</label><input id="k-title" required placeholder="例: 新車が当たる！○○キャンペーン"></div>
+            <div class="field"><label for="k-sponsor">主催</label><input id="k-sponsor" placeholder="例: ○○株式会社"></div>
+            <div class="field"><label for="k-url">応募ページのURL</label><input id="k-url" type="url" placeholder="https://"></div>
+            <div class="field"><label for="k-cat">部門</label><select id="k-cat"></select></div>
+            <div class="field"><label for="k-method">応募方法</label><select id="k-method"></select></div>
+            <div class="field full"><label for="k-prize">賞品</label><input id="k-prize" placeholder="例: A賞 SUV 1台 / B賞 ギフトカード1万円分"></div>
+            <div class="field"><label for="k-value">一番高い賞品の金額（円）</label><input id="k-value" type="number" min="0" step="1000" inputmode="numeric" placeholder="例: 3000000"></div>
+            <div class="field"><label for="k-winners">当選人数（合計）</label><input id="k-winners" type="number" min="1" step="1" inputmode="numeric" placeholder="例: 100"></div>
+            <div class="field"><label for="k-deadline">締切日</label><input id="k-deadline" type="date"></div>
+            <div class="field"><span class="lab">条件（当てはまるもの）</span>
+                <div class="checks">
+                    <label><input type="checkbox" id="k-closed">商品の購入が必要</label>
+                    <label><input type="checkbox" id="k-daily">毎日応募できる</label>
+                    <label><input type="checkbox" id="k-effort">アンケート・作文・写真あり</label>
+                    <label><input type="checkbox" id="k-region">地域・対象者の限定あり</label>
+                </div></div>
+            <div class="field full"><label for="k-memo">メモ</label><textarea id="k-memo" placeholder="応募に必要なもの、合言葉、レシートの保管期限など"></textarea></div>
+            <div class="full row"><button class="btn primary" type="submit" id="btn-save">登録する</button><span class="small muted" id="form-score"></span></div>
+        </form>
+    </section>
+
+    <!-- 記録 -->
+    <section id="tab-log" class="sec hidden" role="tabpanel">
+        <div class="tiles" id="log-tiles"></div>
+        <div class="card sec">
+            <h2>部門別の成績</h2>
+            <div style="overflow-x:auto"><table class="tb" id="cat-table"></table></div>
+        </div>
+        <div class="card sec">
+            <h2>当選した賞品と税金の目安</h2>
+            <div id="won-list"></div>
+            <div class="note" id="tax-note"></div>
+        </div>
+        <div class="card sec">
+            <h2>応募の履歴</h2>
+            <div id="history"></div>
+        </div>
+        <div class="card sec">
+            <h2>データの保存・移動</h2>
+            <p class="small muted" style="margin:0">データはこの端末のブラウザの中だけに保存されます（外部には送信しません）。機種変更や念のための保存には「書き出す」を使ってください。</p>
+            <div class="row">
+                <button class="btn" id="btn-export">書き出す（JSON）</button>
+                <label class="btn" for="import-file">読み込む</label><input type="file" id="import-file" accept="application/json,.json" class="hidden">
+                <button class="btn" id="btn-ics">締切をカレンダーへ（.ics）</button>
+                <button class="btn danger" id="btn-del-sample">サンプルを消す</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- 自動入力 -->
+    <section id="tab-fill" class="sec hidden" role="tabpanel">
+        <div class="note">
+            応募フォームの「名前・住所・電話・メール」を<b>ワンタップで入力</b>するための設定です。<br>
+            入力したあと、<b>内容の確認と送信ボタンはご自身で押してください</b>（自動では送信しません。理由は「当たるコツ」タブの最後に書いています）。
+        </div>
+        <form class="card form" id="profile-form" autocomplete="on">
+            <div class="full"><h2>自分の情報</h2></div>
+            <div class="field"><label for="p-last">姓</label><input id="p-last" autocomplete="family-name"></div>
+            <div class="field"><label for="p-first">名</label><input id="p-first" autocomplete="given-name"></div>
+            <div class="field"><label for="p-lastKana">セイ（カタカナ）</label><input id="p-lastKana"></div>
+            <div class="field"><label for="p-firstKana">メイ（カタカナ）</label><input id="p-firstKana"></div>
+            <div class="field"><label for="p-zip">郵便番号</label><input id="p-zip" autocomplete="postal-code" inputmode="numeric" placeholder="123-4567"></div>
+            <div class="field"><label for="p-pref">都道府県</label><select id="p-pref"></select></div>
+            <div class="field"><label for="p-city">市区町村</label><input id="p-city" autocomplete="address-level2" placeholder="例: 千代田区"></div>
+            <div class="field"><label for="p-addr">町名・番地</label><input id="p-addr" autocomplete="address-line1" placeholder="例: 丸の内1-2-3"></div>
+            <div class="field full"><label for="p-building">建物名・部屋番号</label><input id="p-building" autocomplete="address-line2"></div>
+            <div class="field"><label for="p-tel">電話番号</label><input id="p-tel" type="tel" autocomplete="tel" placeholder="090-1234-5678"></div>
+            <div class="field"><label for="p-email">メールアドレス</label><input id="p-email" type="email" autocomplete="email"></div>
+            <div class="field"><label for="p-birth">生年月日</label><input id="p-birth" type="date" autocomplete="bday"></div>
+            <div class="field"><label for="p-gender">性別</label><select id="p-gender"><option value="">回答しない</option><option value="male">男性</option><option value="female">女性</option></select></div>
+            <div class="full row"><button class="btn primary" type="submit">保存する</button><span class="small muted" id="profile-msg"></span></div>
+        </form>
+
+        <div class="card sec">
+            <h2>① パソコン: 入力ボタンをブックマークに入れる</h2>
+            <p class="small" style="margin:0">下の赤いボタンを、ブラウザの<b>ブックマークバーへドラッグ</b>してください。懸賞の応募フォームを開いたら、そのブックマークを押すと空欄に自分の情報が入ります。</p>
+            <div class="row"><a class="bm" id="bookmarklet" href="#" onclick="event.preventDefault();toast('このボタンはクリックではなく、ブックマークバーへドラッグしてください')">懸賞手帳で入力</a>
+                <button class="btn sm" id="btn-copy-bm">中身をコピー（スマホ用）</button></div>
+            <details class="small muted"><summary>スマホ（iPhone / Android）での使い方</summary>
+                <ol>
+                    <li>「中身をコピー」を押す</li>
+                    <li>このページを一度ブックマークに追加し、そのブックマークを編集して、名前を「懸賞入力」、URL欄をコピーした中身に置きかえる</li>
+                    <li>応募フォームを開き、アドレス欄に「懸賞入力」と入力して候補に出たブックマークを押す（Chrome）／ブックマークから選ぶ（Safari）</li>
+                </ol>
+            </details>
+            <div class="note warn small">このブックマークの中には自分の住所などが入っています。<b>他人の端末に入れたり、人に送ったりしないでください。</b>情報を変えたら、ブックマークも入れ直してください。</div>
+        </div>
+
+        <div class="card sec">
+            <h2>自動連動（パソコンのChrome・おすすめ）</h2>
+            <div class="note" id="ext-status"></div>
+            <p class="small" style="margin:0">拡張機能「懸賞手帳 連動」を入れると、<b>ブックマークを押さなくても</b>次のことが自動で行われます。</p>
+            <ul class="small" style="margin:0;padding-left:1.25rem">
+                <li>懸賞手帳に登録した懸賞のページを開くと、<b>応募フォームに自分の情報が自動で入る</b></li>
+                <li>応募が終わると（「応募完了」などの画面を見つけると）、<b>懸賞手帳に「応募した」が自動で記録される</b></li>
+                <li>拡張機能のボタンから、見ているページを<b>懸賞手帳に取り込める</b></li>
+            </ul>
+            <p class="small muted" style="margin:0">送信ボタンは押しません。画像認証にも触れません。最後の確認と送信はご自身で行ってください。</p>
+            <details class="small"><summary>入れ方（はじめの1回だけ）</summary>
+                <ol>
+                    <li>GitHub からこのアプリのフォルダをダウンロードして展開する（中の <code>kensho/extension</code> フォルダを使います）</li>
+                    <li>Chrome のアドレス欄に <code>chrome://extensions</code> と入力して開く</li>
+                    <li>右上の「デベロッパーモード」をオンにする</li>
+                    <li>「パッケージ化されていない拡張機能を読み込む」を押し、<code>kensho/extension</code> フォルダを選ぶ</li>
+                    <li>この懸賞手帳を<b>GitHub Pages（ネット上）か、パソコンのファイル</b>として開くと、自動でつながります（ファイルで開く場合は、拡張機能の「詳細」で「ファイルの URL へのアクセスを許可する」をオン）</li>
+                </ol>
+            </details>
+            <div class="row"><button class="btn sm" id="btn-copy-sync">同期コードをコピー（claude.ai で開いている場合）</button></div>
+            <p class="small muted" style="margin:0">claude.ai のリンクで開いている場合は自動でつながりません。「同期コードをコピー」を押し、拡張機能のボタン →「同期コードを貼り付け」に貼ってください。</p>
+        </div>
+
+        <div class="card sec">
+            <h2>② スマホ: 1項目ずつコピー</h2>
+            <p class="small muted" style="margin:0">押すとコピーされるので、フォームに貼り付けてください。</p>
+            <div class="copyrow" id="copy-chips"></div>
+        </div>
+
+        <div class="card sec">
+            <h2>③ ハガキ応募の書き方（裏面）</h2>
+            <pre class="hagaki" id="hagaki"></pre>
+            <div class="row"><button class="btn sm" id="btn-copy-hagaki">コピー</button><span class="small muted">クイズの答え・商品の感想・応募コースを一番上に。字は濃く大きく、と多くの懸賞で案内されています。</span></div>
+        </div>
+    </section>
+
+    <!-- コツ -->
+    <section id="tab-tips" class="sec hidden" role="tabpanel">
+        <div class="card tips sec">
+            <h2>当たりやすくするコツ（このアプリの「当たりやすさ」の考え方）</h2>
+            <p class="small muted" style="margin:0">「当たりやすさ」は<b>応募者が少なそうか × 当選人数が多いか</b>から出した目安です。主催者が応募者数を公表していることは少ないため、正確な当選確率ではありません。</p>
+            <ol>
+                <li><b>当選人数が多いものを優先</b> … 1名より1,000名。確率は「当選人数 ÷ 応募者数」なので、分子が大きいほど有利です。</li>
+                <li><b>手間がかかる応募方法をねらう</b> … ハガキ・レシート応募・アンケートや作文つきは、ボタン1つのSNS懸賞より応募者が少ない傾向があります（経験則。出典不明）。</li>
+                <li><b>購入が必要な懸賞（クローズド懸賞）</b> … 買った人しか応募できないので、応募者が限られます。</li>
+                <li><b>毎日応募できる懸賞は毎日</b> … 1回ずつ抽選するタイプなら、応募回数がそのまま当たるチャンスの数になります。「今日」タブで毎日チェックできます。</li>
+                <li><b>地域限定・対象者限定</b> … 「○○県在住の方」などは応募できる人が少ないので有利です。</li>
+                <li><b>締切まぎわは避けず、早めに</b> … 抽選の当たりやすさは変わりませんが、出し忘れ・ハガキの遅れを防げます。</li>
+            </ol>
+            <h3>車などの高額賞品について</h3>
+            <ul>
+                <li>景品表示法のルールでは、<b>商品を買った人だけが応募できる懸賞</b>の賞品は、原則<b>1つ10万円まで</b>（取引額5,000円未満なら取引額の20倍まで）、複数の会社が共同でやる懸賞でも<b>30万円まで</b>です。</li>
+                <li>そのため<b>車のような高額賞品は、ほぼ「誰でも応募できる懸賞（オープン懸賞）」</b>になり、応募者がとても多くなります。夢はありますが、当たりやすさは低めに出ます。</li>
+                <li>逆に「購入が必要なのに30万円を超える賞品」とうたうものは、ルール上ありえない形です。<b>情報の誤りか、偽の懸賞を疑ってください。</b>このアプリは登録時に警告を出します。</li>
+            </ul>
+            <p class="src">出典: 消費者庁「景品規制の概要」 <a href="https://www.caa.go.jp/policies/policy/representation/fair_labeling/premium_regulation/" target="_blank" rel="noopener">https://www.caa.go.jp/policies/policy/representation/fair_labeling/premium_regulation/</a></p>
+            <h3>偽の懸賞・当選詐欺に注意</h3>
+            <ul>
+                <li>「当選したので<b>送料・手数料・税金を振り込んで</b>」「<b>カード番号</b>を入力して」は、まず詐欺を疑ってください。</li>
+                <li>主催者の公式サイトに同じキャンペーンが載っているか、URLが公式のものかを確認してから応募しましょう。</li>
+                <li>SNSの「当選DM」は、公式アカウントに似せた偽アカウントからのことがあります。</li>
+            </ul>
+            <h3>なぜ「全自動で応募」にしないのか</h3>
+            <ul>
+                <li>多くの懸賞の応募規約で、<b>プログラムによる自動応募や、1人で複数の名義・アカウントを使う応募は禁止</b>され、見つかると<b>当選が取り消し</b>になります。せっかく当たっても無効になるのでは意味がありません。</li>
+                <li>応募フォームには、人が応募しているかを確かめる仕組み（画像認証など）があることが多く、それを機械で突破するのはルール違反です。</li>
+                <li>そこで、このアプリは<b>「探す・まとめる・入力する」までを手伝い、最後の確認と送信だけを人がする</b>作りにしています。これなら規約を守ったまま、1件あたりの手間を数十秒にできます。</li>
+            </ul>
+        </div>
+    </section>
+</div>
+
+<script>
+'use strict';
+/* ====== 定数 ====== */
+const CATS = [
+    {id:'car',    name:'車・バイク',     icon:'🚗', kw:/自動車|新車|乗用車|軽自動車|ＳＵＶ|SUV|ミニバン|電気自動車|EV車|バイク|オートバイ|スクーター|愛車/},
+    {id:'travel', name:'旅行',           icon:'✈️', kw:/旅行|ツアー|宿泊|ホテル|旅館|航空券|ペア招待|クルーズ|温泉/},
+    {id:'cash',   name:'現金・ギフト券', icon:'💴', kw:/現金|ギフト券|ギフトカード|商品券|QUOカード|クオカード|Amazonギフト|アマギフ|ポイント|PayPay|図書カード|電子マネー/},
+    {id:'tech',   name:'家電・スマホ',   icon:'📺', kw:/家電|テレビ|冷蔵庫|洗濯機|掃除機|ロボット掃除機|電子レンジ|炊飯器|ドライヤー|パソコン|PC|iPhone|iPad|スマホ|スマートフォン|タブレット|カメラ|イヤホン|ヘッドホン|スピーカー/},
+    {id:'hobby',  name:'ゲーム・ホビー', icon:'🎮', kw:/ゲーム機|ゲーム|Nintendo|任天堂|PlayStation|プレステ|フィギュア|プラモデル|グッズ|おもちゃ/},
+    {id:'food',   name:'食品・飲料',     icon:'🍱', kw:/お米|新米|ブランド牛|和牛|黒毛|カニ|蟹|海産|ビール|ワイン|日本酒|飲料|ジュース|お菓子|スイーツ|食品|グルメ|詰め合わせ|1年分|カタログギフト/},
+    {id:'beauty', name:'美容・健康',     icon:'💄', kw:/化粧品|コスメ|スキンケア|美容|サプリ|健康|マッサージ/},
+    {id:'daily',  name:'日用品',         icon:'🧴', kw:/洗剤|日用品|タオル|寝具|布団|キッチン用品|雑貨/},
+    {id:'ticket', name:'体験・チケット', icon:'🎫', kw:/チケット|招待券|観戦|ライブ|コンサート|体験|試写会|入場券|テーマパーク/},
+    {id:'other',  name:'その他',         icon:'🎁', kw:null},
+];
+const CAT = Object.fromEntries(CATS.map(c=>[c.id,c]));
+const METHODS = [
+    {id:'hagaki',   name:'ハガキ',        pts:22, why:'ハガキは手間と切手代がかかるため応募者が少なめ'},
+    {id:'receipt',  name:'レシート・購入', pts:20, why:'購入した人だけが応募でき、応募者が限られる'},
+    {id:'web',      name:'Webフォーム',   pts:6,  why:'Webフォームは手軽なぶん応募者が多め'},
+    {id:'line',     name:'LINE',          pts:8,  why:'友だち追加型はそこそこ手軽'},
+    {id:'app',      name:'アプリ',        pts:8,  why:'アプリのインストールが必要で、やや手間'},
+    {id:'instagram',name:'Instagram',     pts:2,  why:'フォロー＆いいね型は応募者がとても多い'},
+    {id:'x',        name:'X（旧Twitter）',pts:0,  why:'フォロー＆リポスト型は応募者がとても多い'},
+];
+const METHOD = Object.fromEntries(METHODS.map(m=>[m.id,m]));
+const VALUE_STEPS = [
+    {id:0,       name:'金額すべて'},
+    {id:10000,   name:'1万円以上'},
+    {id:100000,  name:'10万円以上（高額）'},
+    {id:1000000, name:'100万円以上（車など）'},
+];
+const PREFS = ['北海道','青森県','岩手県','宮城県','秋田県','山形県','福島県','茨城県','栃木県','群馬県','埼玉県','千葉県','東京都','神奈川県','新潟県','富山県','石川県','福井県','山梨県','長野県','岐阜県','静岡県','愛知県','三重県','滋賀県','京都府','大阪府','兵庫県','奈良県','和歌山県','鳥取県','島根県','岡山県','広島県','山口県','徳島県','香川県','愛媛県','高知県','福岡県','佐賀県','長崎県','熊本県','大分県','宮崎県','鹿児島県','沖縄県'];
+const HIGH = 100000;
+const KEY = 'kensho-techo-v1';
+
+/* ====== 日付 ====== */
+const pad = n=>String(n).padStart(2,'0');
+const ymd = d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const todayStr = ()=>ymd(new Date());
+const addDays = (n)=>{const d=new Date();d.setDate(d.getDate()+n);return ymd(d);};
+function daysLeft(dl){
+    if(!dl) return null;
+    const a=new Date(todayStr()+'T00:00:00'), b=new Date(dl+'T00:00:00');
+    return Math.round((b-a)/86400000);
+}
+const yen = v=>v>=10000 ? (v%10000===0 ? (v/10000).toLocaleString('ja-JP')+'万円' : (Math.round(v/1000)/10).toLocaleString('ja-JP')+'万円') : (v||0).toLocaleString('ja-JP')+'円';
+const esc = s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ====== 保存 ====== */
+let S;
+function sampleData(){
+    // 架空のサンプル。実在の懸賞ではありません。
+    const mk=(o)=>Object.assign({id:uid(),sponsor:'',url:'',memo:'',closed:false,daily:false,effort:false,region:false,status:'open',sample:true,created:Date.now()},o);
+    return [
+        mk({title:'【サンプル】人気SUVが1名様に当たる新車プレゼント',sponsor:'サンプル自動車（架空）',cat:'car',method:'web',prize:'SUV 1台（車両本体）',value:3500000,winners:1,deadline:addDays(40),memo:'架空のサンプルです。実際の懸賞を「登録」タブから追加してください。'}),
+        mk({title:'【サンプル】軽自動車＋ガソリン1年分プレゼント',sponsor:'サンプル石油（架空）',cat:'car',method:'x',prize:'軽自動車 1台',value:1600000,winners:1,deadline:addDays(18)}),
+        mk({title:'【サンプル】電動アシスト自転車・スクーター 3名様',sponsor:'サンプル商事（架空）',cat:'car',method:'hagaki',prize:'電動スクーター',value:250000,winners:3,deadline:addDays(25),effort:true}),
+        mk({title:'【サンプル】ペアで行く沖縄3泊4日の旅',sponsor:'サンプル旅行（架空）',cat:'travel',method:'web',prize:'沖縄旅行ペア招待',value:400000,winners:2,deadline:addDays(2)}),
+        mk({title:'【サンプル】現金10万円が当たるアンケート',sponsor:'サンプル銀行（架空）',cat:'cash',method:'web',prize:'現金10万円 / Amazonギフトカード1,000円分',value:100000,winners:101,deadline:addDays(12),effort:true}),
+        mk({title:'【サンプル】対象商品を買ってQUOカード500名様',sponsor:'サンプル食品（架空）',cat:'cash',method:'receipt',prize:'QUOカード1,000円分',value:1000,winners:500,deadline:addDays(30),closed:true,memo:'レシートは当選発表まで保管'}),
+        mk({title:'【サンプル】毎日応募！ロボット掃除機が当たる',sponsor:'サンプル電機（架空）',cat:'tech',method:'app',prize:'ロボット掃除機',value:80000,winners:10,deadline:addDays(20),daily:true}),
+        mk({title:'【サンプル】ブランド和牛 1kg 100名様（ハガキ）',sponsor:'サンプル農協（架空）',cat:'food',method:'hagaki',prize:'黒毛和牛 1kg',value:15000,winners:100,deadline:addDays(9),effort:true}),
+        mk({title:'【サンプル】○○県在住の方限定 新米30kg',sponsor:'サンプル市（架空）',cat:'food',method:'web',prize:'新米 30kg',value:15000,winners:50,deadline:addDays(1),region:true}),
+        mk({title:'【サンプル】コスメセット フォロー＆リポストで',sponsor:'サンプル化粧品（架空）',cat:'beauty',method:'x',prize:'スキンケアセット',value:8000,winners:30,deadline:addDays(5)}),
+        mk({title:'【サンプル】最新ゲーム機 5名様',sponsor:'サンプル玩具（架空）',cat:'hobby',method:'instagram',prize:'ゲーム機本体',value:50000,winners:5,deadline:addDays(15)}),
+        mk({title:'【サンプル】プロ野球観戦ペアチケット',sponsor:'サンプル飲料（架空）',cat:'ticket',method:'line',prize:'観戦ペアチケット',value:12000,winners:200,deadline:addDays(22),daily:true}),
+    ];
+}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,8);}
+function load(){
+    try{ S = JSON.parse(localStorage.getItem(KEY)); }catch(e){ S=null; }
+    if(!S || !Array.isArray(S.campaigns)){
+        S = {campaigns:sampleData(), entries:[], profile:{}, ui:{cat:'all',value:0,status:'todo',method:'',sort:'score',q:'',tab:'today'}};
+        save();
+    }
+    S.entries ||= []; S.profile ||= {}; S.ui ||= {cat:'all',value:0,status:'todo',method:'',sort:'score',q:'',tab:'today'};
+}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ toast('保存できませんでした（ブラウザの保存領域がいっぱいの可能性）'); } if(typeof extSync==='function') extSync(); }
+
+/* ====== 当たりやすさ（目安） ====== */
+function scoreOf(c){
+    const r=[]; let s=25;
+    const m=METHOD[c.method]||METHOD.web;
+    s+=m.pts; r.push(`応募方法「${m.name}」: ${m.pts>=0?'+':''}${m.pts}（${m.why}）`);
+    const w=Math.max(1,Number(c.winners)||1);
+    const wp=Math.min(30,Math.round(8*Math.log10(w)));
+    s+=wp; r.push(`当選人数 ${w.toLocaleString('ja-JP')}名: +${wp}（人数が多いほど有利）`);
+    if(c.closed && c.method!=='receipt'){ s+=12; r.push('購入が必要: +12（応募できる人が限られる）'); }
+    if(c.effort){ s+=10; r.push('アンケート・作文など手間あり: +10（途中でやめる人が多い）'); }
+    if(c.region){ s+=10; r.push('地域・対象者限定: +10（応募できる人が少ない）'); }
+    if(c.daily){ s+=8; r.push('毎日応募できる: +8（続けるほどチャンスが増える）'); }
+    const v=Number(c.value)||0;
+    if(v>=1000000){ s-=12; r.push('100万円以上の賞品: −12（人気が集中しやすい）'); }
+    else if(v>=HIGH){ s-=6; r.push('10万円以上の賞品: −6（人気が集中しやすい）'); }
+    else if(v>=30000){ s-=2; r.push('3万円以上の賞品: −2'); }
+    s=Math.max(1,Math.min(99,Math.round(s)));
+    const lv = s>=65?'hi':s>=45?'mid':'lo';
+    return {s, lv, label: lv==='hi'?'高':lv==='mid'?'中':'低', reasons:r};
+}
+function legalWarn(c){
+    if(c.closed && (Number(c.value)||0) > 300000){
+        return '購入が必要な懸賞で30万円を超える賞品は、景品表示法の上限を超えます。金額か条件の入力ミス、または偽の懸賞の可能性があります（「当たるコツ」参照）。';
+    }
+    return '';
+}
+
+/* ====== 状態判定 ====== */
+const enteredOn = (c,day)=>S.entries.some(e=>e.cid===c.id && e.at.slice(0,10)===day);
+const entryCount = c=>S.entries.filter(e=>e.cid===c.id).length;
+function isEnded(c){ const d=daysLeft(c.deadline); return d!==null && d<0; }
+function isTodo(c){
+    if(c.status==='won'||c.status==='lost') return false;
+    if(isEnded(c)) return false;
+    if(c.status==='open') return true;
+    return c.daily && !enteredOn(c,todayStr());
+}
+
+/* ====== 描画: カード ====== */
+function card(c){
+    const sc=scoreOf(c), d=daysLeft(c.deadline), high=(Number(c.value)||0)>=HIGH;
+    const cat=CAT[c.cat]||CAT.other, m=METHOD[c.method]||METHOD.web;
+    let dl='<span class="badge">締切未設定</span>';
+    if(d!==null){
+        if(d<0) dl='<span class="badge">締切済み</span>';
+        else if(d===0) dl='<span class="badge red">今日まで</span>';
+        else if(d<=3) dl=`<span class="badge red">あと${d}日</span>`;
+        else dl=`<span class="badge">あと${d}日（${c.deadline.slice(5).replace('-','/')}）</span>`;
+    }
+    const st = c.status==='won'?'<span class="badge gold">🎉 当選</span>':c.status==='lost'?'<span class="badge">落選</span>':
+               c.daily && enteredOn(c,todayStr())?'<span class="badge ok">今日は応募済み</span>':
+               c.status==='applied'?'<span class="badge ok">応募済み</span>':'';
+    const flags=[c.closed&&'購入必要',c.daily&&'毎日応募',c.effort&&'手間あり',c.region&&'地域限定'].filter(Boolean).map(f=>`<span class="badge">${f}</span>`).join('');
+    const n=entryCount(c);
+    const warn=legalWarn(c);
+    const canApply = !isEnded(c) && c.status!=='won' && c.status!=='lost' && (c.status==='open' || (c.daily && !enteredOn(c,todayStr())));
+    return `<article class="kc${high?' high':''}" data-id="${c.id}">
+        <div>
+            <div class="title">${cat.icon} ${esc(c.title)}</div>
+            ${c.sponsor?`<div class="small muted">${esc(c.sponsor)}</div>`:''}
+        </div>
+        <div class="score ${sc.lv}" title="当たりやすさの目安（くわしくは下の「理由」）"><div class="num">${sc.s}</div><div class="lv">当たり${sc.label}</div></div>
+        <div class="prize">${high?'<span class="badge gold">高額</span> ':''}${esc(c.prize||'賞品未入力')}　<b>${c.value?yen(c.value):''}</b>${c.winners?`　<span class="muted">計${Number(c.winners).toLocaleString('ja-JP')}名</span>`:''}</div>
+        <div class="meta">${dl}<span class="badge">${cat.name}</span><span class="badge">${m.name}</span>${flags}${st}${n?`<span class="badge">応募${n}回</span>`:''}</div>
+        ${warn?`<div class="warnline">⚠ ${esc(warn)}</div>`:''}
+        ${c.memo?`<div class="memo">${esc(c.memo)}</div>`:''}
+        <details class="why"><summary>当たりやすさの理由</summary><ul>${sc.reasons.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><div>※応募者数は公表されないことが多く、確率ではなく目安です。</div></details>
+        <div class="acts">
+            ${/^https?:\/\//i.test(c.url||'')?`<a class="btn sm primary" href="${esc(c.url)}" target="_blank" rel="noopener" data-open="${c.id}">応募ページを開く</a>`:'<button class="btn sm primary" disabled title="URLが未登録です">応募ページを開く</button>'}
+            <button class="btn sm" data-act="applied" ${canApply?'':'disabled'}>${c.daily?'今日応募した':'応募した'}</button>
+            ${c.status!=='won'?'<button class="btn sm gold" data-act="won">当選した！</button>':''}
+            <details class="more"><summary class="btn sm">その他</summary><div class="row">
+                ${c.status!=='lost'&&c.status!=='won'?'<button class="btn sm" data-act="lost">落選</button>':''}
+                ${c.status!=='open'?'<button class="btn sm" data-act="reset">未応募に戻す</button>':''}
+                <button class="btn sm" data-act="edit">編集</button>
+                <button class="btn sm danger" data-act="del">削除</button>
+            </div></details>
+        </div>
+    </article>`;
+}
+function listHTML(arr, emptyMsg){ return arr.length ? arr.map(card).join('') : `<div class="empty">${emptyMsg}</div>`; }
+
+/* ====== 描画: 各タブ ====== */
+function renderToday(){
+    const t=todayStr(), cs=S.campaigns;
+    const todo=cs.filter(isTodo);
+    const near=todo.filter(c=>{const d=daysLeft(c.deadline);return d!==null&&d<=3&&!c.daily;}).sort((a,b)=>a.deadline.localeCompare(b.deadline));
+    const daily=cs.filter(c=>c.daily && !isEnded(c) && c.status!=='won' && c.status!=='lost').sort((a,b)=>enteredOn(a,t)-enteredOn(b,t));
+    const high=todo.filter(c=>(Number(c.value)||0)>=HIGH && !near.includes(c)).sort((a,b)=>b.value-a.value).slice(0,3);
+    const won=cs.filter(c=>c.status==='won');
+    const dailyLeft=daily.filter(c=>!enteredOn(c,t)).length;
+    document.getElementById('tiles').innerHTML=[
+        ['これから応募',todo.length,'件'],['締切3日以内',near.length,'件'],['今日の毎日応募',dailyLeft,'件残り'],['当選',won.length,'件']
+    ].map(([k,v,u])=>`<div class="tile"><div class="k">${k}</div><div class="v">${v}<small>${u}</small></div></div>`).join('');
+    document.getElementById('today-deadline').innerHTML=listHTML(near,'締切が近い未応募の懸賞はありません');
+    document.getElementById('today-daily').innerHTML=listHTML(daily,'毎日応募の懸賞は登録されていません');
+    document.getElementById('today-high').innerHTML=listHTML(high,'10万円以上の未応募の懸賞はありません。「登録」から追加できます');
+}
+function filtered(){
+    const u=S.ui, q=(u.q||'').trim().toLowerCase();
+    let arr=S.campaigns.filter(c=>{
+        if(u.cat!=='all' && c.cat!==u.cat) return false;
+        if((Number(c.value)||0) < u.value) return false;
+        if(u.method && c.method!==u.method) return false;
+        if(q && !(c.title+' '+c.sponsor+' '+c.prize+' '+c.memo).toLowerCase().includes(q)) return false;
+        switch(u.status){
+            case 'todo': return isTodo(c);
+            case 'applied': return c.status==='applied';
+            case 'won': return c.status==='won';
+            case 'ended': return c.status==='lost' || (isEnded(c) && c.status!=='won');
+            default: return true;
+        }
+    });
+    const dkey=c=>c.deadline||'9999';
+    const sorts={score:(a,b)=>scoreOf(b).s-scoreOf(a).s||dkey(a).localeCompare(dkey(b)),
+                 deadline:(a,b)=>dkey(a).localeCompare(dkey(b)),
+                 value:(a,b)=>(b.value||0)-(a.value||0),
+                 new:(a,b)=>(b.created||0)-(a.created||0)};
+    return arr.sort(sorts[u.sort]||sorts.score);
+}
+function renderList(){
+    const u=S.ui;
+    const base=S.campaigns.filter(c=>u.status==='all'||(u.status==='todo'?isTodo(c):true));
+    document.getElementById('cat-chips').innerHTML=[{id:'all',name:'すべて',icon:''},...CATS].map(c=>{
+        const n=c.id==='all'?base.length:base.filter(x=>x.cat===c.id).length;
+        return `<button class="chip${c.id==='car'?' gold':''}" data-cat="${c.id}" aria-pressed="${u.cat===c.id}">${c.icon} ${c.name}<span class="n">${n}</span></button>`;
+    }).join('');
+    document.getElementById('value-chips').innerHTML=VALUE_STEPS.map(v=>`<button class="chip${v.id>=HIGH?' gold':''}" data-value="${v.id}" aria-pressed="${u.value===v.id}">${v.name}</button>`).join('');
+    document.getElementById('f-status').value=u.status;
+    document.getElementById('f-method').value=u.method;
+    document.getElementById('f-sort').value=u.sort;
+    const arr=filtered();
+    document.getElementById('list-count').textContent=`${arr.length}件`;
+    document.getElementById('list').innerHTML=listHTML(arr,'条件に合う懸賞がありません。部門・金額・状態を変えるか、「登録」から追加してください');
+}
+function renderLog(){
+    const cs=S.campaigns, won=cs.filter(c=>c.status==='won');
+    const applied=cs.filter(c=>entryCount(c)>0||c.status==='applied'||c.status==='won'||c.status==='lost');
+    const decided=cs.filter(c=>c.status==='won'||c.status==='lost'||(isEnded(c)&&c.status==='applied'));
+    const wonValue=won.reduce((a,c)=>a+(Number(c.value)||0),0);
+    const rate=decided.length?Math.round(won.length/decided.length*1000)/10:0;
+    document.getElementById('log-tiles').innerHTML=[
+        ['応募した懸賞',applied.length,'件'],['応募回数',S.entries.length,'回'],['当選',won.length,'件'],['当選率（結果が出たもの）',rate,'%']
+    ].map(([k,v,u])=>`<div class="tile"><div class="k">${k}</div><div class="v">${v}<small>${u}</small></div></div>`).join('');
+    const rows=CATS.map(cat=>{
+        const a=cs.filter(c=>c.cat===cat.id);
+        return {cat, n:a.length, ap:a.filter(c=>applied.includes(c)).length, w:a.filter(c=>c.status==='won').length, v:a.filter(c=>c.status==='won').reduce((x,c)=>x+(Number(c.value)||0),0)};
+    }).filter(r=>r.n);
+    document.getElementById('cat-table').innerHTML=`<thead><tr><th>部門</th><th class="num">登録</th><th class="num">応募</th><th class="num">当選</th><th class="num">当選額</th></tr></thead><tbody>`+
+        rows.map(r=>`<tr><td>${r.cat.icon} ${r.cat.name}</td><td class="num">${r.n}</td><td class="num">${r.ap}</td><td class="num">${r.w}</td><td class="num">${r.v?yen(r.v):'—'}</td></tr>`).join('')+'</tbody>';
+    document.getElementById('won-list').innerHTML = won.length ?
+        `<table class="tb"><tbody>${won.map(c=>`<tr><td>${CAT[c.cat]?.icon||''} ${esc(c.title)}</td><td class="num">${c.value?yen(c.value):'—'}</td></tr>`).join('')}<tr><th>合計</th><th class="num">${yen(wonValue)}</th></tr></tbody></table>` :
+        '<div class="small muted">まだ当選の記録はありません。当たったらカードの「当選した！」を押してください。</div>';
+    const y=new Date().getFullYear();
+    const yearWon=won.filter(c=>(c.wonAt||'').startsWith(String(y))).reduce((a,c)=>a+(Number(c.value)||0),0);
+    document.getElementById('tax-note').innerHTML=
+        `<b>${y}年に当選した賞品の合計: ${yen(yearWon)}</b>（入力した金額で計算）<br>`+
+        `懸賞の当選金・賞品は、税金のうえでは「一時所得」です。一時所得は <b>（その年の合計 − 使ったお金 − 特別控除 最高50万円）× 1/2</b> がほかの所得と合わせて課税されます。`+
+        (yearWon>500000?'<br><b>今年は50万円を超えています。確定申告が必要になる可能性があるので、税務署か税理士に確認してください。</b>':'<br>ほかに一時所得（保険の満期金など）がなく、年間の合計が50万円以下なら、課税される金額は0円になります。')+
+        `<br>※賞品（物）の評価額の決め方などは個別に異なります。正確には税務署でご確認ください。`+
+        `<div class="src">出典: 国税庁 タックスアンサー No.1490 一時所得 <a href="https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1490.htm" target="_blank" rel="noopener">https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/1490.htm</a></div>`;
+    const hist=[...S.entries].sort((a,b)=>b.at.localeCompare(a.at)).slice(0,50);
+    document.getElementById('history').innerHTML = hist.length ?
+        `<table class="tb"><tbody>${hist.map(e=>{const c=S.campaigns.find(x=>x.id===e.cid);return `<tr><td>${e.at.slice(0,16).replace('T',' ')}</td><td>${c?esc(c.title):'（削除済み）'}</td></tr>`;}).join('')}</tbody></table>` :
+        '<div class="small muted">まだ応募の記録はありません。</div>';
+}
+
+/* ====== 登録フォーム ====== */
+const F = id=>document.getElementById(id);
+function fillSelects(){
+    F('k-cat').innerHTML=CATS.map(c=>`<option value="${c.id}">${c.icon} ${c.name}</option>`).join('');
+    F('k-method').innerHTML=METHODS.map(m=>`<option value="${m.id}">${m.name}</option>`).join('');
+    F('f-method').innerHTML='<option value="">すべて</option>'+METHODS.map(m=>`<option value="${m.id}">${m.name}</option>`).join('');
+    F('p-pref').innerHTML='<option value="">選んでください</option>'+PREFS.map(p=>`<option>${p}</option>`).join('');
+}
+function formData(){
+    return {title:F('k-title').value.trim(), sponsor:F('k-sponsor').value.trim(), url:F('k-url').value.trim(), cat:F('k-cat').value,
+        method:F('k-method').value, prize:F('k-prize').value.trim(), value:Number(F('k-value').value)||0, winners:Number(F('k-winners').value)||0,
+        deadline:F('k-deadline').value, closed:F('k-closed').checked, daily:F('k-daily').checked, effort:F('k-effort').checked, region:F('k-region').checked, memo:F('k-memo').value.trim()};
+}
+function setForm(c){
+    F('k-id').value=c.id||''; F('k-title').value=c.title||''; F('k-sponsor').value=c.sponsor||''; F('k-url').value=c.url||'';
+    F('k-cat').value=c.cat||'other'; F('k-method').value=c.method||'web'; F('k-prize').value=c.prize||'';
+    F('k-value').value=c.value||''; F('k-winners').value=c.winners||''; F('k-deadline').value=c.deadline||'';
+    F('k-closed').checked=!!c.closed; F('k-daily').checked=!!c.daily; F('k-effort').checked=!!c.effort; F('k-region').checked=!!c.region; F('k-memo').value=c.memo||'';
+    const editing=!!c.id;
+    F('form-title').textContent=editing?'懸賞を編集':'懸賞を登録';
+    F('btn-save').textContent=editing?'変更を保存':'登録する';
+    F('btn-cancel-edit').classList.toggle('hidden',!editing);
+    updateFormScore();
+}
+function updateFormScore(){
+    const d=formData(); const sc=scoreOf(d); const w=legalWarn(d);
+    F('form-score').innerHTML=`当たりやすさの目安: <b>${sc.s}（${sc.label}）</b>`+(w?`<br><span style="color:var(--warn)">⚠ ${esc(w)}</span>`:'');
+}
+
+/* ====== 文章から読み取り ====== */
+function parseDates(t){
+    const out=[], now=new Date(), re=/(?:(20\d{2})\s*[年\/.\-]\s*)?(?<!\d)(\d{1,2})\s*[月\/.\-]\s*(\d{1,2})(?!\d)\s*日?/g;
+    let m;
+    while((m=re.exec(t))){
+        const mo=+m[2], da=+m[3]; if(mo<1||mo>12||da<1||da>31) continue;
+        let y=m[1]?+m[1]:now.getFullYear();
+        const d=new Date(y,mo-1,da);
+        if(!m[1] && (now-d)>30*86400000) d.setFullYear(y+1);
+        out.push({d, idx:m.index, end:m.index+m[0].length});
+    }
+    return out;
+}
+function parseText(t){
+    const r={}; t=t.replace(/\r/g,'');
+    const z2h=s=>s.replace(/[０-９]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/[／]/g,'/').replace(/[，]/g,',');
+    t=z2h(t);
+    const lines=t.split('\n').map(s=>s.trim()).filter(Boolean);
+    if(lines[0]) r.title=lines[0].slice(0,80);
+    const url=t.match(/https?:\/\/[^\s"'<>）)]+/); if(url) r.url=url[0];
+    // 締切
+    const ds=parseDates(t);
+    let best=null;
+    for(const x of ds){
+        const after=t.slice(x.end,x.end+12), before=t.slice(Math.max(0,x.idx-40),x.idx);
+        const strong=/^[^\n]{0,8}(まで|迄|締切|締め切り|〆切|必着|消印)/.test(after);
+        const period=/(応募期間|募集期間|キャンペーン期間|実施期間|締切|締め切り|〆切|応募期限|期限)/.test(before);
+        const ng=/(発表|発送|お届け|抽選日|当選者)/.test(t.slice(Math.max(0,x.idx-15),x.idx));
+        const rank= strong?3 : period&&!ng?2 : !ng?1 : 0;
+        if(!rank) continue;
+        if(!best || rank>best.rank || (rank===best.rank && x.d>best.d)) best={...x,rank};
+    }
+    if(best) r.deadline=ymd(best.d);
+    // 賞品の行（「A賞」「特賞」「1等」などで始まる行）。あれば人数と金額はこの行から数える（見出しの「1名様に当たる！」の二重計上を防ぐ）
+    const PRIZE_LINE=/^\s*[【\[(（]?\s*(特賞|[A-ZＡ-Ｚ]賞|[一二三四五六七八九1-9]等|[一二三四五六七八九1-9]位|ダブルチャンス|W\s?チャンス)/;
+    const prizeLines=lines.filter(l=>PRIZE_LINE.test(l));
+    const src=prizeLines.length?prizeLines.join('\n'):t;
+    // 当選人数
+    let total=0; for(const m of src.matchAll(/([\d,]+)\s*(名様|名|組)(?:に|へ|様|\s|$|、|。|\)|）)/g)){ const n=+m[1].replace(/,/g,''); if(n>0&&n<1e6) total+=n; }
+    if(total) r.winners=total;
+    // 一番高い賞品の金額（「総額○万円」は1つの賞品の値段ではないので除く）
+    const noTotal=src.replace(/(総額|合計|総計)[^\n]{0,4}?[\d,.]+\s*万?\s*円/g,'');
+    let mx=0;
+    for(const m of noTotal.matchAll(/([\d,]+(?:\.\d+)?)\s*万\s*円/g)) mx=Math.max(mx,Math.round(parseFloat(m[1].replace(/,/g,''))*10000));
+    for(const m of noTotal.matchAll(/([\d,]{3,})\s*円/g)) mx=Math.max(mx,+m[1].replace(/,/g,''));
+    if(mx) r.value=mx;
+    // 応募方法
+    if(/ハガキ|はがき|葉書|官製|郵便はがき/.test(t)) r.method='hagaki';
+    else if(/レシート|応募券|バーコード|購入者|ご購入|お買い上げ|シール/.test(t)) r.method='receipt';
+    else if(/Instagram|インスタ/i.test(t)) r.method='instagram';
+    else if(/リポスト|リツイート|Xで|X\(旧Twitter\)|Twitter|@\w+をフォロー/.test(t)) r.method='x';
+    else if(/LINE|友だち追加/.test(t)) r.method='line';
+    else if(/アプリ/.test(t)) r.method='app';
+    else r.method='web';
+    r.closed=/購入|レシート|応募券|バーコード|お買い上げ|シール/.test(t);
+    r.daily=/毎日応募|1日1回|毎日チャレンジ|毎日参加|1日1回応募/.test(t);
+    r.effort=/アンケート|感想|作文|エピソード|写真投稿|写真を投稿|川柳|俳句|コメントを/.test(t);
+    r.region=/(在住|在勤|県内|市内|町内|村内|地域限定|会員限定)/.test(t);
+    // 部門: 一番多くキーワードが出た部門
+    let bc='other', bn=0;
+    for(const c of CATS){ if(!c.kw) continue; const g=new RegExp(c.kw.source,'g'); const n=(t.match(g)||[]).length*(c.id==='car'?2:1); if(n>bn){bn=n;bc=c.id;} }
+    r.cat=bc;
+    if(prizeLines.length) r.prize=prizeLines.slice(0,3).join(' / ').slice(0,100);
+    else {
+        // 行頭の「賞品：○○」、または見出し「賞品」の次の行
+        const i=lines.findIndex(l=>/^(賞品|景品|プレゼント内容|プレゼント賞品)\s*[:：]?/.test(l));
+        if(i>=0){ const rest=lines[i].replace(/^(賞品|景品|プレゼント内容|プレゼント賞品)\s*[:：]?\s*/,''); r.prize=(rest.length>=2?rest:(lines[i+1]||'')).slice(0,100); }
+    }
+    return r;
+}
+
+/* ====== 自動入力（ブックマークレット本体）======
+   この関数だけで動くように書いてあります（外の変数を使わない）。
+   空欄にだけ入力し、送信ボタンは絶対に押しません。画像認証にも触れません。 */
+function kenshoFill(p,opt){
+    opt=opt||{};
+    var filled=0, docs=[document];
+    try{ Array.prototype.forEach.call(document.querySelectorAll('iframe'),function(f){ try{ if(f.contentDocument) docs.push(f.contentDocument); }catch(e){} }); }catch(e){}
+    var hira=function(s){return (s||'').replace(/[ァ-ヶ]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-0x60);});};
+    var digits=function(s){return (s||'').replace(/[^\d]/g,'');};
+    var low=function(s){return (s||'').toLowerCase();};
+    var full=function(a,b){return [a,b].filter(Boolean).join('　');};
+    function txt(n){return n?(n.textContent||'').replace(/\s+/g,' ').trim().slice(0,60):'';}
+    function own(el,doc){
+        var t=[];
+        ['name','id','placeholder','autocomplete','aria-label','title','data-name'].forEach(function(a){var v=el.getAttribute(a); if(v)t.push(v);});
+        if(el.id){ try{ var l=doc.querySelector('label[for="'+(window.CSS&&CSS.escape?CSS.escape(el.id):el.id)+'"]'); if(l)t.push(txt(l)); }catch(e){} }
+        var lb=el.getAttribute('aria-labelledby'); if(lb){ lb.split(/\s+/).forEach(function(i){var n=doc.getElementById(i); if(n)t.push(txt(n));}); }
+        return t.join(' ');
+    }
+    function ctx(el){
+        var t=[], pl=el.closest('label'); if(pl) t.push(txt(pl));
+        var tr=el.closest('tr'); if(tr){ var th=tr.querySelector('th'); if(th) t.push(txt(th)); else { var td=tr.querySelector('td'); if(td && !td.contains(el)) t.push(txt(td)); } }
+        var dd=el.closest('dd'); if(dd){ var dt=dd.previousElementSibling; if(dt&&dt.tagName==='DT') t.push(txt(dt)); }
+        var par=el.parentElement;
+        for(var i=0;i<3 && par;i++){
+            var lab=par.querySelector('label,legend,.label,.title,h3,h4,p,span');
+            if(lab && !lab.contains(el) && txt(lab)){ t.push(txt(lab)); break; }
+            var prev=par.previousElementSibling; if(prev && txt(prev)){ t.push(txt(prev)); break; }
+            par=par.parentElement;
+        }
+        return t.join(' ');
+    }
+    var SKIP=/captcha|recaptcha|認証|パスワード|password|nickname|ニックネーム|user ?name|username|login|ログイン|会社|法人|勤務先|商品名|店舗|店名|学校|団体|部署|クーポン|シリアル|serial|レシート番号|question|質問|回答|answer|感想|comment|コメント|メッセージ|ご意見|理由|search|検索|q$/i;
+    function cls(s,el){
+        var x=low(s);
+        if(/zip|postal|post_?code|postcode|郵便|〒|yubin/.test(x)) return 'zip';
+        if(SKIP.test(s)) return null;
+        if(/e-?mail|mail|メール/.test(x)) return 'email';
+        if(/birth|bday|生年月日|誕生|tanjo/.test(x)) return 'birth';
+        if(/sex|gender|性別|seibetsu/.test(x)) return 'gender';
+        if(/\btel|tel\b|tel_|phone|電話|携帯|denwa|mobile|keitai/.test(x)) return 'tel';
+        if(/(^|[^a-z])age([^a-z]|$)|年齢|nenrei/.test(x)) return 'age';
+        if(/pref|都道府県|todofuken|address-level1/.test(x)) return 'pref';
+        if(/city|市区町村|address-level2|shiku|municipal/.test(x)) return 'city';
+        if(/build|建物|マンション|apartment|address-line2|addr2|address2|address_2|jusho2|部屋/.test(x)) return 'building';
+        if(/addr|住所|番地|street|address-line1|jusho|juusho/.test(x)) return 'address';
+        if(/kana|カナ|かな|ﾌﾘｶﾞﾅ|フリガナ|ふりがな|furigana|yomi|ruby|ﾖﾐ/.test(x)) return 'kana';
+        if(/name|氏名|名前|姓|名|shimei|onamae|family|given|sei|mei/.test(x)) return 'name';
+        if(el.type==='email') return 'email';
+        if(el.type==='tel') return 'tel';
+        return null;
+    }
+    function part(s){
+        var x=low(s);
+        if(/seimei|fullname|full_name|full-name|shimei|氏名|お名前（|^name$/.test(x)) return 'full';
+        if(/last|family|surname|sei(?!m)|姓|苗字|名字|myoji|せい|セイ|ｾｲ/.test(x)) return 'last';
+        if(/first|given|forename|mei|めい|メイ|ﾒｲ|(^|[^氏前])名(?!前)/.test(x)) return 'first';
+        return '';
+    }
+    function setVal(el,v){
+        if(v===undefined||v===null||v==='') return;
+        var tag=el.tagName;
+        if(tag==='SELECT'){
+            var opts=el.options, hit=-1, want=String(v);
+            for(var i=0;i<opts.length;i++){ var o=opts[i]; if(o.value===want||o.text.trim()===want){hit=i;break;} }
+            if(hit<0) for(var j=0;j<opts.length;j++){ var oo=opts[j]; if(/^\d+$/.test(want) && (parseInt(oo.value,10)===+want || parseInt(oo.text,10)===+want)){hit=j;break;} if(want.length>1 && oo.text.indexOf(want.replace(/[都府県]$/,''))===0 && oo.text.replace(/[都府県]$/,'')===want.replace(/[都府県]$/,'')){hit=j;break;} }
+            if(hit<0) return;
+            el.selectedIndex=hit;
+        }else{
+            var proto=tag==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
+            var d=Object.getOwnPropertyDescriptor(proto,'value'); if(d&&d.set) d.set.call(el,v); else el.value=v;
+        }
+        el.dispatchEvent(new Event('input',{bubbles:true}));
+        el.dispatchEvent(new Event('change',{bubbles:true}));
+        el.style.outline='3px solid #f59e0b'; el.style.outlineOffset='1px';
+        filled++;
+    }
+    function nohyphen(el,c){ var s=low((el.getAttribute('placeholder')||'')+' '+c); if(/ハイフン(なし|無し|不要|を除|を入れず)|半角数字のみ|数字のみ/.test(s)) return true; if(/-/.test(el.getAttribute('placeholder')||'')) return false; var ml=el.maxLength; if(ml>0&&ml<=11) return true; return false; }
+    docs.forEach(function(doc){
+        var els=Array.prototype.slice.call(doc.querySelectorAll('input,select,textarea'));
+        var items=[];
+        els.forEach(function(el){
+            var ty=low(el.type);
+            if(el.disabled||el.readOnly) return;
+            if(/^(hidden|submit|button|reset|image|file|password|checkbox|search|range|color)$/.test(ty)) return;
+            if(el.offsetParent===null && ty!=='radio' && getComputedStyle(el).position!=='fixed') return;
+            var o=own(el,doc), c=ctx(el);
+            var k=cls(o,el); if(k===null && !SKIP.test(o)) k=cls(o+' '+c,el);
+            if(!k) return;
+            if(ty==='radio' && k!=='gender') return;
+            items.push({el:el,k:k,o:o,c:c,f:el.form||el.closest('form')||doc,box:el.closest('tr,dd,fieldset,li')||el.parentElement});
+        });
+        // 同じフォームの中に「市区町村」などの欄が別にあるかで、住所欄に入れる範囲を変える
+        var hasMap=new Map();
+        items.forEach(function(it){ var h=hasMap.get(it.f)||{}; h[it.k]=true; hasMap.set(it.f,h); });
+        function idxInBox(it){ var arr=items.filter(function(j){return j.k===it.k&&j.box===it.box&&j.el.type!=='radio';}); return {i:arr.indexOf(it),n:arr.length}; }
+        var lastName=p.last||'', firstName=p.first||'', lk=p.lastKana||'', fk=p.firstKana||'';
+        var addr1=p.addr||'';
+        items.forEach(function(it){
+            var el=it.el, empty = el.tagName==='SELECT' ? el.selectedIndex<=0 : (el.type==='radio' ? true : !el.value);
+            if(!empty) return;
+            var has=hasMap.get(it.f)||{};
+            var pi=idxInBox(it), pp=part(it.o)||(pi.n===2?(pi.i===0?'last':'first'):'')||part(it.c);
+            switch(it.k){
+                case 'name':
+                    if(pp==='last') setVal(el,lastName); else if(pp==='first') setVal(el,firstName); else setVal(el,full(lastName,firstName)); break;
+                case 'kana':
+                    var hk=/ひらがな|ふりがな|かな(?!.*カナ)/.test(it.o+' '+it.c) && !/カナ|ｶﾅ|katakana/i.test(it.o+' '+it.c);
+                    var L=hk?hira(lk):lk, Fi=hk?hira(fk):fk;
+                    if(pp==='last') setVal(el,L); else if(pp==='first') setVal(el,Fi); else setVal(el,full(L,Fi)); break;
+                case 'email': setVal(el,p.email); break;
+                case 'zip':
+                    var z=digits(p.zip);
+                    if(pi.n===2) setVal(el, pi.i===0?z.slice(0,3):z.slice(3));
+                    else setVal(el, nohyphen(el,it.c)||z.length!==7 ? z : z.slice(0,3)+'-'+z.slice(3)); break;
+                case 'tel':
+                    var tp=(p.tel||'').split(/[-ー－‐ ]/).filter(Boolean);
+                    if(pi.n===3 && tp.length===3) setVal(el,tp[pi.i]);
+                    else setVal(el, nohyphen(el,it.c)?digits(p.tel):p.tel); break;
+                case 'pref': setVal(el,p.pref); break;
+                case 'city': setVal(el, has.pref?p.city:(p.pref||'')+(p.city||'')); break;
+                case 'address':
+                    var a = has.city ? addr1 : (has.pref?'':(p.pref||''))+(p.city||'')+addr1;
+                    if(!has.building && p.building) a=a+' '+p.building;
+                    setVal(el,a); break;
+                case 'building': setVal(el,p.building); break;
+                case 'birth':
+                    if(!p.birth) break;
+                    var bd=p.birth.split('-'), x=low(it.o);
+                    if(el.type==='date'){ setVal(el,p.birth); break; }
+                    var sub = /year|_y$|yyyy|年(?!月)/.test(x)?0 : /month|_m$|月/.test(x)?1 : /day|_d$|日/.test(x)?2 : (pi.n===3?pi.i:-1);
+                    if(sub>=0) setVal(el, el.tagName==='SELECT'?String(+bd[sub]):(sub===0?bd[0]:String(+bd[sub])));
+                    else setVal(el, el.maxLength===8?bd.join(''):bd.join('/')); break;
+                case 'age':
+                    if(!p.birth) break;
+                    var b=new Date(p.birth+'T00:00:00'), n=new Date(), age=n.getFullYear()-b.getFullYear();
+                    if(n.getMonth()<b.getMonth()||(n.getMonth()===b.getMonth()&&n.getDate()<b.getDate())) age--;
+                    setVal(el,String(age)); break;
+                case 'gender':
+                    if(!p.gender) break;
+                    var female=p.gender==='female';
+                    var isF=function(s){return /女|female|woman|^f$|^2$/i.test(s);}, isM=function(s){return !isF(s)&&/男|male|man|^m$|^1$/i.test(s);};
+                    if(el.type==='radio'){
+                        var lt=(el.closest('label')?txt(el.closest('label')):'')+' '+(el.id&&doc.querySelector('label[for="'+el.id+'"]')?txt(doc.querySelector('label[for="'+el.id+'"]')):'');
+                        var hitR = female ? (isF(lt)||isF(el.value)) : (isM(lt)||isM(el.value));
+                        if(hitR && !el.checked){ el.click(); if(!el.checked) el.checked=true; el.dispatchEvent(new Event('change',{bubbles:true})); el.style.outline='3px solid #f59e0b'; filled++; }
+                    }else if(el.tagName==='SELECT'){
+                        for(var q=0;q<el.options.length;q++){ var ot=el.options[q].text+' '+el.options[q].value; if(female?isF(el.options[q].text)||isF(el.options[q].value):isM(el.options[q].text)||isM(el.options[q].value)){ el.selectedIndex=q; el.dispatchEvent(new Event('change',{bubbles:true})); el.style.outline='3px solid #f59e0b'; filled++; break; } }
+                    }else setVal(el, female?'女性':'男性');
+                    break;
+            }
+        });
+    });
+    if(opt.quiet && !filled) return 0;
+    try{
+        var box=document.createElement('div');
+        box.textContent='懸賞手帳: '+filled+'か所に入力しました（黄色の枠）。内容を確認して、送信ボタンはご自身で押してください。';
+        box.setAttribute('style','position:fixed;z-index:2147483647;left:50%;top:12px;transform:translateX(-50%);background:#2a1d17;color:#fff;padding:10px 16px;border-radius:10px;font:14px/1.6 sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.3);max-width:90vw');
+        document.body.appendChild(box); setTimeout(function(){box.remove();},6000);
+    }catch(e){}
+    return filled;
+}
+function bookmarkletCode(){
+    // 日本語はそのまま残し、「%」と改行だけを符号化して短くする（ブラウザは javascript: の中身を一度だけ復号する）
+    const src='('+kenshoFill.toString()+')('+JSON.stringify(S.profile)+');void 0';
+    return 'javascript:'+src.replace(/%/g,'%25').replace(/\n\s*/g,'%0A').replace(/#/g,'%23');
+}
+
+
+/* ====== 探しに行く（検索リンク） ====== */
+const FIND_Q = {
+    car:['車 プレゼント キャンペーン 応募','新車が当たる キャンペーン'],
+    travel:['旅行 プレゼント キャンペーン 応募','ペア 宿泊券 プレゼント 応募'],
+    cash:['ギフト券 当たる キャンペーン 応募','現金 プレゼント キャンペーン 応募'],
+    tech:['家電 プレゼント キャンペーン 応募','スマホ 当たる キャンペーン'],
+    hobby:['ゲーム機 プレゼント キャンペーン 応募'],
+    food:['グルメ プレゼント キャンペーン 応募','お米 プレゼント キャンペーン 応募'],
+    beauty:['コスメ プレゼント キャンペーン 応募'],
+    daily:['日用品 プレゼント キャンペーン 応募'],
+    ticket:['招待券 プレゼント キャンペーン 応募','観戦チケット プレゼント 応募'],
+    other:['プレゼントキャンペーン 応募 締切'],
+};
+const gUrl = q=>'https://www.google.com/search?tbs=qdr:m&q='+encodeURIComponent(q);
+const xUrl = q=>'https://x.com/search?f=live&q='+encodeURIComponent(q);
+function findRow(name,sub,q){
+    return `<div class="findrow"><div class="nm">${name}${sub?`<small>${esc(sub)}</small>`:''}</div>
+        <a class="btn sm primary" href="${esc(gUrl(q))}" target="_blank" rel="noopener">Googleで探す</a>
+        <a class="btn sm" href="${esc(xUrl(q.replace(/ 応募$/,'')))}" target="_blank" rel="noopener">Xで探す</a></div>`;
+}
+function renderFind(){
+    const y=new Date().getFullYear(), pref=S.profile.pref;
+    F('find-cats').innerHTML=CATS.map(c=>(FIND_Q[c.id]||[]).map((q,i)=>findRow(i?'':`${c.icon} ${c.name}`, q, q+' '+y)).join('')).join('');
+    const sp=[
+        ['📮 ハガキで応募する懸賞','ハガキは応募者が少なめ','ハガキ 応募 プレゼント 締切 '+y],
+        ['🧾 レシート・購入で応募する懸賞','買った人だけが応募できる','レシート 応募 キャンペーン '+y],
+        ['🔁 毎日応募できる懸賞','続けるほどチャンスが増える','毎日応募 キャンペーン '+y],
+        ['👥 当選人数が多い懸賞','1,000名様以上など','1000名様 プレゼント キャンペーン '+y],
+        ['✍️ アンケートつきの懸賞','手間があるぶん応募者が少なめ','アンケート プレゼント キャンペーン '+y],
+        pref?['📍 '+pref+'在住の方限定','地域限定は応募できる人が少ない',pref+' 在住 プレゼント キャンペーン '+y]
+            :['📍 地域限定の懸賞','「自動入力」タブで都道府県を保存すると、お住まいの地域で探せます','在住の方限定 プレゼント キャンペーン '+y],
+        ['💎 高額賞品の懸賞','車・旅行・現金など（応募者は多め）','総額 万円 豪華賞品 キャンペーン 応募 '+y],
+    ];
+    F('find-special').innerHTML=sp.map(([n,sub,q])=>findRow(n,sub,q)).join('');
+    F('find-sites').innerHTML=['懸賞生活','懸賞なび','チャンスイット','懸賞 情報サイト おすすめ'].map(n=>`<a class="btn sm" href="https://www.google.com/search?q=${encodeURIComponent(n)}" target="_blank" rel="noopener">「${esc(n)}」を検索</a>`).join('');
+    F('grab-bookmarklet').href=grabBookmarkletCode();
+    F('grab-mode').innerHTML = CAN_OPEN_APP
+        ? '✅ この懸賞手帳はネット上で開かれているので、取り込みボタンを押すと<b>懸賞手帳が自動で開いて登録欄に入ります</b>。'
+        : '📋 この懸賞手帳はファイルや claude.ai の中で開かれているため、取り込みボタンを押すと<b>ページの内容がコピー</b>されます。「登録」タブの欄に貼り付けて「読み取る」を押してください。<br>GitHub Pages など<b>ネット上で開いてから</b>ボタンを入れ直すと、自動で手帳が開くようになります。';
+}
+
+/* ====== 取り込み（ブックマークレット本体） ======
+   いま開いている懸賞ページの「題名・URL・応募要項らしい文章」だけを読み、懸賞手帳へ渡す。
+   この関数だけで動くように書いてあります（外の変数を使わない）。 */
+function kenshoGrab(app){
+    var sel=String(window.getSelection?window.getSelection():'').trim();
+    var body=sel||(document.body&&document.body.innerText)||'';
+    var lines=body.split(/\n+/).map(function(l){return l.replace(/\s+/g,' ').trim();}).filter(Boolean);
+    var out=lines;
+    if(!sel){
+        var KW=/応募|締切|締め切り|〆切|期間|期限|名様|名に|賞品|景品|プレゼント|当選|対象商品|在住|レシート|ハガキ|はがき|毎日|万円|円分|円相当|抽選/;
+        var keep=[];
+        lines.forEach(function(l,i){ if(KW.test(l)&&l.length<400){ for(var j=Math.max(0,i-1);j<=Math.min(lines.length-1,i+1);j++) keep[j]=true; } });
+        out=lines.filter(function(l,i){return keep[i];});
+        if(!out.length) out=lines.slice(0,60);
+    }
+    var text=out.join('\n'); if(text.length>3000) text=text.slice(0,3000);
+    var og=document.querySelector('meta[property="og:title"]');
+    var title=((og&&og.content)||document.title||'').replace(/\s+/g,' ').trim().slice(0,120);
+    var data={v:1,t:title,u:location.href,s:text};
+    if(/^https?:/.test(app)){
+        var url=app+'#import='+encodeURIComponent(JSON.stringify(data));
+        var w=window.open(url,'_blank');
+        if(!w) location.href=url;
+        return;
+    }
+    var all=title+'\n'+location.href+'\n'+text;
+    var ta=document.createElement('textarea'); ta.value=all; ta.setAttribute('style','position:fixed;top:-1000px');
+    document.body.appendChild(ta); ta.select();
+    try{ document.execCommand('copy'); }catch(e){}
+    ta.remove();
+    try{ navigator.clipboard&&navigator.clipboard.writeText(all).catch(function(){}); }catch(e){}
+    alert('懸賞手帳: このページの内容をコピーしました。\n懸賞手帳の「登録」タブの欄に貼り付けて「読み取る」を押してください。');
+}
+const IN_FRAME=(()=>{ try{ return window.self!==window.top; }catch(e){ return true; } })();
+const CAN_OPEN_APP = /^https?:$/.test(location.protocol) && !IN_FRAME;
+function grabBookmarkletCode(){
+    const app=CAN_OPEN_APP ? location.href.split('#')[0] : '';
+    const src='('+kenshoGrab.toString()+')('+JSON.stringify(app)+');void 0';
+    return 'javascript:'+src.replace(/%/g,'%25').replace(/\n\s*/g,'%0A').replace(/#/g,'%23');
+}
+function normUrl(u){
+    try{ const x=new URL(u); x.hash=''; [...x.searchParams.keys()].filter(k=>/^utm_|^fbclid$|^gclid$/.test(k)).forEach(k=>x.searchParams.delete(k)); return x.toString().replace(/\/$/,''); }
+    catch(e){ return String(u||'').replace(/#.*$/,'').replace(/\/$/,''); }
+}
+function handleImport(){
+    const m=location.hash.match(/^#import=(.+)$/); if(!m) return;
+    history.replaceState(null,'',location.pathname+location.search);
+    let d; try{ d=JSON.parse(decodeURIComponent(m[1])); }catch(e){ toast('取り込みに失敗しました。ページの文章をコピーして貼り付けてください'); return; }
+    handleImportData(d);
+}
+function handleImportData(d){
+    if(!d || typeof d.s!=='string') return;
+    const url=typeof d.u==='string' && /^https?:\/\//.test(d.u) ? d.u : '';
+    const dup=url && S.campaigns.find(c=>c.url && normUrl(c.url)===normUrl(url));
+    S.ui.tab='add'; save(); render();
+    if(dup){
+        setForm(dup);
+        F('parse-msg').textContent='この懸賞はもう登録されています。内容を変える場合は下で編集してください';
+        toast('登録済みの懸賞です');
+        return;
+    }
+    let title=String(d.t||'').trim(), sponsor='';
+    const parts=title.split(/\s*[｜|]\s*/).filter(Boolean);
+    if(parts.length>1){ title=parts[0]; const last=parts[parts.length-1]; if(last.length<=30) sponsor=last; }
+    setForm({});
+    F('paste').value=[title,url,d.s].filter(Boolean).join('\n');
+    F('btn-parse').click();
+    if(title) F('k-title').value=title.slice(0,80);
+    if(url) F('k-url').value=url;
+    if(sponsor && !F('k-sponsor').value) F('k-sponsor').value=sponsor;
+    updateFormScore();
+    F('parse-msg').textContent='懸賞ページから取り込みました。'+F('parse-msg').textContent;
+    window.scrollTo({top:0});
+}
+
+/* ====== 拡張機能「懸賞手帳 連動」とのやりとり ======
+   拡張機能は同じページの中から window.postMessage で話しかけてくる。
+   手帳 → 拡張: 自分の情報と、応募できる懸賞（URL）の一覧
+   拡張 → 手帳: 応募ページで記録した「応募した」と、取り込んだページ */
+let EXT=null;
+function syncPayload(){
+    return {profile:S.profile, campaigns:S.campaigns.filter(c=>/^https?:\/\//i.test(c.url||'') && !isEnded(c) && c.status!=='won' && c.status!=='lost')
+        .map(c=>({id:c.id,title:c.title,url:c.url,daily:!!c.daily}))};
+}
+function extSync(){ if(EXT) window.postMessage({source:'kensho-app',type:'sync',data:syncPayload()},'*'); }
+function applyExtEntries(list){
+    const done=[], names=[];
+    for(const e of list||[]){
+        if(!e || typeof e.id!=='string') continue;
+        done.push(e.id);
+        const c=S.campaigns.find(x=>x.id===e.cid); if(!c) continue;
+        const at=typeof e.at==='string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(e.at) ? e.at.slice(0,16) : ymd(new Date())+'T00:00';
+        const day=at.slice(0,10);
+        if(S.entries.some(x=>x.cid===c.id && x.at.slice(0,10)===day)) continue;
+        if(!c.daily && S.entries.some(x=>x.cid===c.id)) continue;
+        S.entries.push({cid:c.id,at,src:'ext'});
+        if(c.status==='open') c.status='applied';
+        names.push(c.title);
+    }
+    if(names.length){ save(); render(); toast(`拡張機能から応募を記録しました: ${names.length}件`); }
+    return done;
+}
+window.addEventListener('message',e=>{
+    if(e.source!==window) return;
+    const d=e.data; if(!d || d.source!=='kensho-ext') return;
+    if(d.type==='ready'){ EXT={version:String(d.version||'')}; extSync(); if(S.ui.tab==='fill') renderFill(); return; }
+    if(d.type==='entries'){
+        const ack=applyExtEntries(d.entries);
+        const imp=Array.isArray(d.imports)?d.imports:[];
+        if(imp.length) handleImportData(imp[0]);
+        if(ack.length||imp.length) window.postMessage({source:'kensho-app',type:'ack',entries:ack,imports:imp.map(x=>x&&x.id).filter(Boolean)},'*');
+    }
+});
+window.postMessage({source:'kensho-app',type:'hello'},'*');
+
+/* ====== 応募ページから戻ってきたら「応募できましたか？」 ====== */
+let asking=false;
+function checkReturn(){
+    const po=S.pendingOpen; if(!po || asking || document.visibilityState!=='visible') return;
+    if(Date.now()-po.at < 8000) return;           // すぐ戻ってきた場合は聞かない
+    S.pendingOpen=null; save();
+    if(Date.now()-po.at > 6*3600*1000) return;     // 6時間以上前のものは聞かない
+    const c=S.campaigns.find(x=>x.id===po.cid);
+    if(!c || isEnded(c) || c.status==='won' || c.status==='lost') return;
+    if(c.daily ? enteredOn(c,todayStr()) : c.status!=='open') return;   // 拡張機能などで記録済み
+    asking=true;
+    ask(`「${c.title}」に応募できましたか？`,'応募した','まだ').then(ok=>{ asking=false; if(ok) onCardAction('applied',c.id); });
+}
+document.addEventListener('visibilitychange',checkReturn);
+window.addEventListener('focus',checkReturn);
+
+/* ====== 自動入力タブ ====== */
+const PF=['last','first','lastKana','firstKana','zip','pref','city','addr','building','tel','email','birth','gender'];
+function renderFill(){
+    const p=S.profile;
+    PF.forEach(k=>{ const el=F('p-'+k); if(el) el.value=p[k]||''; });
+    F('bookmarklet').href = bookmarkletCode();
+    F('ext-status').innerHTML = EXT ? '✅ 拡張機能「懸賞手帳 連動」とつながっています。登録した懸賞の応募ページを開くと自動で入力され、応募すると自動で記録されます。'
+                                    : '拡張機能はまだつながっていません（入れていない、またはこの開き方では使えません）。';
+    const items=[['姓',p.last],['名',p.first],['氏名',[p.last,p.first].filter(Boolean).join('　')],['セイ',p.lastKana],['メイ',p.firstKana],
+        ['郵便番号',p.zip],['都道府県',p.pref],['市区町村',p.city],['番地',p.addr],['建物',p.building],['住所まとめて',(p.pref||'')+(p.city||'')+(p.addr||'')+(p.building?' '+p.building:'')],
+        ['電話',p.tel],['メール',p.email],['生年月日',p.birth?p.birth.replace(/-/g,'/'):'']].filter(x=>x[1]);
+    F('copy-chips').innerHTML = items.length ? items.map(([k,v])=>`<button data-copy="${esc(v)}">${k}</button>`).join('') : '<span class="small muted">上の「自分の情報」を保存すると、ここにコピー用のボタンが出ます。</span>';
+    const age=p.birth?(()=>{const b=new Date(p.birth+'T00:00:00'),n=new Date();let a=n.getFullYear()-b.getFullYear();if(n<new Date(n.getFullYear(),b.getMonth(),b.getDate()))a--;return a;})():'';
+    F('hagaki').textContent=[
+        '（クイズの答え・希望コース）',
+        '〒'+(p.zip||''),
+        (p.pref||'')+(p.city||'')+(p.addr||''),
+        p.building||'',
+        ([p.last,p.first].filter(Boolean).join(' ')||'氏名')+(p.lastKana?`（${p.lastKana} ${p.firstKana||''}）`:''),
+        (age!==''?age+'歳　':'')+(p.gender==='male'?'男性':p.gender==='female'?'女性':''),
+        'TEL '+(p.tel||''),
+        '',
+        '（商品の感想や、主催者へのひとこと）'
+    ].filter((l,i)=>l!==''||i===7).join('\n');
+}
+
+/* ====== 操作 ====== */
+// ファイル保存: claude.ai の中では downloads 機能、それ以外（GitHub Pages・ファイル）では通常のダウンロード
+const HOSTED = !!(window.claude && typeof window.claude.use==='function');
+let DL=null;
+if(HOSTED){ window.claude.use('downloads').then(d=>{ DL=d; }).catch(()=>{}); }
+async function saveFile(name,text,mime){
+    if(HOSTED){
+        if(!DL){ toast('この画面ではファイルを保存できません。ブラウザで開いたアプリから保存してください'); return; }
+        try{ await DL.save({filename:name,data:text}); toast('保存しました'); }
+        catch(e){ if(!e || e.code!=='declined') toast('保存できませんでした'+(e&&e.code==='rate_limited'?'。少し待ってからもう一度押してください':'')); }
+        return;
+    }
+    const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:mime})); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+// 確認ダイアログ（ブラウザの confirm が使えない画面でも動くよう、ページ内に出す）
+function ask(msg,yes,no){
+    return new Promise(res=>{
+        const bg=document.createElement('div'); bg.className='askbg';
+        bg.innerHTML='<div class="askbox" role="alertdialog" aria-modal="true"><p></p><div class="row" style="justify-content:flex-end"><button class="btn" data-a="0"></button><button class="btn primary" data-a="1"></button></div></div>';
+        bg.querySelector('p').textContent=msg;
+        bg.querySelector('[data-a="0"]').textContent=no||'やめる';
+        bg.querySelector('[data-a="1"]').textContent=yes||'はい';
+        const done=v=>{ bg.remove(); document.removeEventListener('keydown',key); res(v); };
+        const key=e=>{ if(e.key==='Escape') done(false); };
+        bg.addEventListener('click',e=>{ const b=e.target.closest('[data-a]'); if(b) done(b.dataset.a==='1'); else if(e.target===bg) done(false); });
+        document.addEventListener('keydown',key);
+        document.body.appendChild(bg); bg.querySelector('[data-a="1"]').focus();
+    });
+}
+function toast(msg){
+    const t=document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(),2600);
+}
+async function copyText(s){
+    try{ await navigator.clipboard.writeText(s); toast('コピーしました'); }
+    catch(e){ const ta=document.createElement('textarea'); ta.value=s; document.body.appendChild(ta); ta.select(); try{document.execCommand('copy');toast('コピーしました');}catch(_){toast('コピーできませんでした');} ta.remove(); }
+}
+function render(){
+    const tab=S.ui.tab;
+    document.querySelectorAll('.tab').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.tab===tab)));
+    document.querySelectorAll('[role=tabpanel]').forEach(s=>s.classList.toggle('hidden',s.id!=='tab-'+tab));
+    if(tab==='today') renderToday();
+    if(tab==='list') renderList();
+    if(tab==='log') renderLog();
+    if(tab==='fill') renderFill();
+    if(tab==='find') renderFind();
+}
+function onCardAction(act,id){
+    const c=S.campaigns.find(x=>x.id===id); if(!c) return;
+    const now=new Date(); const iso=ymd(now)+'T'+pad(now.getHours())+':'+pad(now.getMinutes());
+    switch(act){
+        case 'applied':
+            if(c.daily && enteredOn(c,todayStr())) return;
+            S.entries.push({cid:c.id,at:iso}); c.status='applied'; toast(c.daily?'今日の応募を記録しました。また明日！':'応募を記録しました'); break;
+        case 'won': c.status='won'; c.wonAt=iso; toast('おめでとうございます！ 当選を記録しました'); break;
+        case 'lost': c.status='lost'; break;
+        case 'reset': c.status='open'; delete c.wonAt; break;
+        case 'edit': setForm(c); S.ui.tab='add'; save(); render(); window.scrollTo({top:0}); return;
+        case 'del': ask(`「${c.title}」を削除しますか？`).then(ok=>{ if(!ok) return; S.campaigns=S.campaigns.filter(x=>x.id!==id); S.entries=S.entries.filter(e=>e.cid!==id); save(); render(); }); return;
+    }
+    save(); render();
+}
+function bind(){
+    document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('.tab'); if(!b) return; S.ui.tab=b.dataset.tab; save(); render();});
+    document.body.addEventListener('click',e=>{
+        const a=e.target.closest('[data-act]'); if(a){ const card=a.closest('.kc'); onCardAction(a.dataset.act, card.dataset.id); return; }
+        const cc=e.target.closest('[data-cat]'); if(cc){ S.ui.cat=cc.dataset.cat; save(); renderList(); return; }
+        const vv=e.target.closest('[data-value]'); if(vv){ S.ui.value=+vv.dataset.value; save(); renderList(); return; }
+        const cp=e.target.closest('[data-copy]'); if(cp){ copyText(cp.dataset.copy); return; }
+        const op=e.target.closest('a[data-open]'); if(op){ S.pendingOpen={cid:op.dataset.open,at:Date.now()}; save(); return; }
+    });
+    [['f-status','status'],['f-method','method'],['f-sort','sort']].forEach(([id,k])=>F(id).addEventListener('change',e=>{S.ui[k]=e.target.value; save(); renderList();}));
+    F('f-q').addEventListener('input',e=>{S.ui.q=e.target.value; renderList();});
+    F('form').addEventListener('input',updateFormScore);
+    F('form').addEventListener('submit',e=>{
+        e.preventDefault();
+        const d=formData(); if(!d.title){ toast('懸賞の名前を入れてください'); return; }
+        const id=F('k-id').value;
+        if(id){ const c=S.campaigns.find(x=>x.id===id); if(c){ Object.assign(c,d); c.sample=false; } toast('変更を保存しました'); }
+        else { S.campaigns.push(Object.assign({id:uid(),status:'open',created:Date.now()},d)); toast('登録しました'); }
+        save(); setForm({}); F('paste').value=''; F('parse-msg').textContent='';
+        S.ui.tab='list'; S.ui.status='todo'; S.ui.cat='all'; S.ui.value=0; save(); render();
+    });
+    F('btn-cancel-edit').addEventListener('click',()=>setForm({}));
+    F('btn-parse').addEventListener('click',()=>{
+        const t=F('paste').value; if(!t.trim()){ toast('文章を貼り付けてください'); return; }
+        const r=parseText(t), cur=formData();
+        setForm(Object.assign({}, cur, {id:F('k-id').value}, Object.fromEntries(Object.entries(r).filter(([k,v])=>v!==undefined&&v!==''&&!(k==='title'&&cur.title)))));
+        const got=[r.deadline&&'締切',r.winners&&'当選人数',r.value&&'金額',r.method&&'応募方法',r.cat&&r.cat!=='other'&&'部門',r.url&&'URL'].filter(Boolean);
+        F('parse-msg').textContent = got.length ? `読み取れた項目: ${got.join('・')}。下の欄を確認してください` : 'うまく読み取れませんでした。下の欄に手で入力してください';
+    });
+    F('profile-form').addEventListener('submit',e=>{
+        e.preventDefault();
+        PF.forEach(k=>{ const el=F('p-'+k); if(el) S.profile[k]=el.value.trim(); });
+        const kz=s=>s.replace(/[ぁ-ゖ]/g,c=>String.fromCharCode(c.charCodeAt(0)+0x60));
+        S.profile.lastKana=kz(S.profile.lastKana||''); S.profile.firstKana=kz(S.profile.firstKana||'');
+        save(); renderFill(); F('profile-msg').textContent='保存しました。ブックマークを入れ直してください'; toast('保存しました');
+    });
+    F('btn-copy-bm').addEventListener('click',()=>copyText(bookmarkletCode()));
+    F('btn-copy-grab').addEventListener('click',()=>copyText(grabBookmarkletCode()));
+    F('btn-copy-sync').addEventListener('click',()=>copyText('KENSHO-SYNC:'+JSON.stringify(syncPayload())));
+    window.addEventListener('hashchange',handleImport);
+    F('btn-copy-hagaki').addEventListener('click',()=>copyText(F('hagaki').textContent));
+    F('btn-export').addEventListener('click',()=>{
+        saveFile('kensho-techo_'+todayStr()+'.json', JSON.stringify(S,null,1), 'application/json');
+    });
+    F('import-file').addEventListener('change',async e=>{
+        const f=e.target.files[0]; if(!f) return;
+        try{ const d=JSON.parse(await f.text()); if(!Array.isArray(d.campaigns)) throw 0; if(!(await ask('いまのデータを、読み込んだデータで置きかえますか？'))) return; S=d; S.entries||=[]; S.profile||={}; S.ui=Object.assign({cat:'all',value:0,status:'todo',method:'',sort:'score',q:'',tab:'today'},d.ui||{}); save(); render(); toast('読み込みました'); }
+        catch(_){ toast('読み込めませんでした（懸賞手帳で書き出したファイルを選んでください）'); }
+        e.target.value='';
+    });
+    F('btn-ics').addEventListener('click',()=>{
+        const cs=S.campaigns.filter(c=>c.deadline && !isEnded(c) && c.status!=='won' && c.status!=='lost');
+        if(!cs.length){ toast('締切が入っている懸賞がありません'); return; }
+        const icsEsc=s=>String(s).replace(/[\\;,]/g,m=>'\\'+m).replace(/\n/g,'\\n');
+        const nxt=d=>{const x=new Date(d+'T00:00:00');x.setDate(x.getDate()+1);return ymd(x).replace(/-/g,'');};
+        const stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d+/,'');
+        const ev=cs.map(c=>['BEGIN:VEVENT','UID:'+c.id+'@kensho-techo','DTSTAMP:'+stamp,'DTSTART;VALUE=DATE:'+c.deadline.replace(/-/g,''),'DTEND;VALUE=DATE:'+nxt(c.deadline),
+            'SUMMARY:'+icsEsc('【懸賞締切】'+c.title),'DESCRIPTION:'+icsEsc((c.prize||'')+(c.url?'\n'+c.url:'')),
+            'BEGIN:VALARM','TRIGGER:-P1D','ACTION:DISPLAY','DESCRIPTION:'+icsEsc('明日締切: '+c.title),'END:VALARM','END:VEVENT'].join('\r\n'));
+        const ics=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//kensho-techo//JA','CALSCALE:GREGORIAN',...ev,'END:VCALENDAR'].join('\r\n');
+        saveFile('kensho-deadlines.ics', ics, 'text/calendar');
+    });
+    F('btn-del-sample').addEventListener('click',async()=>{
+        const n=S.campaigns.filter(c=>c.sample).length; if(!n){ toast('サンプルはもうありません'); return; }
+        if(!(await ask(`サンプル${n}件を削除しますか？`))) return;
+        const ids=new Set(S.campaigns.filter(c=>c.sample).map(c=>c.id));
+        S.campaigns=S.campaigns.filter(c=>!c.sample); S.entries=S.entries.filter(e=>!ids.has(e.cid)); save(); render(); toast('サンプルを削除しました');
+    });
+}
+
+/* ====== 起動 ====== */
+load();
+fillSelects();
+setForm({});
+F('today-label').textContent=new Date().toLocaleDateString('ja-JP',{year:'numeric',month:'long',day:'numeric',weekday:'short'})+'　国内懸賞を部門別に管理';
+F('f-q').value=S.ui.q||'';
+bind();
+render();
+handleImport();
+</script>
+</body>
+</html>
