@@ -7,6 +7,7 @@
 <meta name="claude:search" content="国内の懸賞を部門別（車・旅行・現金・家電・食品など）に整理する懸賞管理アプリ。当たりやすさの目安、締切や毎日応募の管理、応募フォームへの名前や住所の入力補助、懸賞ページの取り込みができる。紅白の朱色を基調にした手帳風の画面。">
 <meta name="description" content="国内の懸賞を部門別に整理し、当たりやすさを見える化。応募フォームの入力を手伝う懸賞管理アプリ">
 <meta name="theme-color" content="#a8321e">
+<meta name="kensho-app" content="1">
 <style>
 /* レイアウト: 1カラムの手帳。上に「今日やること」、部門チップで絞り込み、カードで懸賞を並べる。
    色: 紅白の朱を基調に、高額・車の賞品だけ金色で目立たせる。 */
@@ -349,6 +350,29 @@ table.tb td.num,table.tb th.num{text-align:right;font-variant-numeric:tabular-nu
         </div>
 
         <div class="card sec">
+            <h2>自動連動（パソコンのChrome・おすすめ）</h2>
+            <div class="note" id="ext-status"></div>
+            <p class="small" style="margin:0">拡張機能「懸賞手帳 連動」を入れると、<b>ブックマークを押さなくても</b>次のことが自動で行われます。</p>
+            <ul class="small" style="margin:0;padding-left:1.25rem">
+                <li>懸賞手帳に登録した懸賞のページを開くと、<b>応募フォームに自分の情報が自動で入る</b></li>
+                <li>応募が終わると（「応募完了」などの画面を見つけると）、<b>懸賞手帳に「応募した」が自動で記録される</b></li>
+                <li>拡張機能のボタンから、見ているページを<b>懸賞手帳に取り込める</b></li>
+            </ul>
+            <p class="small muted" style="margin:0">送信ボタンは押しません。画像認証にも触れません。最後の確認と送信はご自身で行ってください。</p>
+            <details class="small"><summary>入れ方（はじめの1回だけ）</summary>
+                <ol>
+                    <li>GitHub からこのアプリのフォルダをダウンロードして展開する（中の <code>kensho/extension</code> フォルダを使います）</li>
+                    <li>Chrome のアドレス欄に <code>chrome://extensions</code> と入力して開く</li>
+                    <li>右上の「デベロッパーモード」をオンにする</li>
+                    <li>「パッケージ化されていない拡張機能を読み込む」を押し、<code>kensho/extension</code> フォルダを選ぶ</li>
+                    <li>この懸賞手帳を<b>GitHub Pages（ネット上）か、パソコンのファイル</b>として開くと、自動でつながります（ファイルで開く場合は、拡張機能の「詳細」で「ファイルの URL へのアクセスを許可する」をオン）</li>
+                </ol>
+            </details>
+            <div class="row"><button class="btn sm" id="btn-copy-sync">同期コードをコピー（claude.ai で開いている場合）</button></div>
+            <p class="small muted" style="margin:0">claude.ai のリンクで開いている場合は自動でつながりません。「同期コードをコピー」を押し、拡張機能のボタン →「同期コードを貼り付け」に貼ってください。</p>
+        </div>
+
+        <div class="card sec">
             <h2>② スマホ: 1項目ずつコピー</h2>
             <p class="small muted" style="margin:0">押すとコピーされるので、フォームに貼り付けてください。</p>
             <div class="copyrow" id="copy-chips"></div>
@@ -475,7 +499,7 @@ function load(){
     }
     S.entries ||= []; S.profile ||= {}; S.ui ||= {cat:'all',value:0,status:'todo',method:'',sort:'score',q:'',tab:'today'};
 }
-function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ toast('保存できませんでした（ブラウザの保存領域がいっぱいの可能性）'); } }
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ toast('保存できませんでした（ブラウザの保存領域がいっぱいの可能性）'); } if(typeof extSync==='function') extSync(); }
 
 /* ====== 当たりやすさ（目安） ====== */
 function scoreOf(c){
@@ -545,7 +569,7 @@ function card(c){
         ${c.memo?`<div class="memo">${esc(c.memo)}</div>`:''}
         <details class="why"><summary>当たりやすさの理由</summary><ul>${sc.reasons.map(x=>`<li>${esc(x)}</li>`).join('')}</ul><div>※応募者数は公表されないことが多く、確率ではなく目安です。</div></details>
         <div class="acts">
-            ${/^https?:\/\//i.test(c.url||'')?`<a class="btn sm primary" href="${esc(c.url)}" target="_blank" rel="noopener">応募ページを開く</a>`:'<button class="btn sm primary" disabled title="URLが未登録です">応募ページを開く</button>'}
+            ${/^https?:\/\//i.test(c.url||'')?`<a class="btn sm primary" href="${esc(c.url)}" target="_blank" rel="noopener" data-open="${c.id}">応募ページを開く</a>`:'<button class="btn sm primary" disabled title="URLが未登録です">応募ページを開く</button>'}
             <button class="btn sm" data-act="applied" ${canApply?'':'disabled'}>${c.daily?'今日応募した':'応募した'}</button>
             ${c.status!=='won'?'<button class="btn sm gold" data-act="won">当選した！</button>':''}
             <details class="more"><summary class="btn sm">その他</summary><div class="row">
@@ -747,7 +771,8 @@ function parseText(t){
 /* ====== 自動入力（ブックマークレット本体）======
    この関数だけで動くように書いてあります（外の変数を使わない）。
    空欄にだけ入力し、送信ボタンは絶対に押しません。画像認証にも触れません。 */
-function kenshoFill(p){
+function kenshoFill(p,opt){
+    opt=opt||{};
     var filled=0, docs=[document];
     try{ Array.prototype.forEach.call(document.querySelectorAll('iframe'),function(f){ try{ if(f.contentDocument) docs.push(f.contentDocument); }catch(e){} }); }catch(e){}
     var hira=function(s){return (s||'').replace(/[ァ-ヶ]/g,function(c){return String.fromCharCode(c.charCodeAt(0)-0x60);});};
@@ -896,6 +921,7 @@ function kenshoFill(p){
             }
         });
     });
+    if(opt.quiet && !filled) return 0;
     try{
         var box=document.createElement('div');
         box.textContent='懸賞手帳: '+filled+'か所に入力しました（黄色の枠）。内容を確認して、送信ボタンはご自身で押してください。';
@@ -1000,6 +1026,9 @@ function handleImport(){
     const m=location.hash.match(/^#import=(.+)$/); if(!m) return;
     history.replaceState(null,'',location.pathname+location.search);
     let d; try{ d=JSON.parse(decodeURIComponent(m[1])); }catch(e){ toast('取り込みに失敗しました。ページの文章をコピーして貼り付けてください'); return; }
+    handleImportData(d);
+}
+function handleImportData(d){
     if(!d || typeof d.s!=='string') return;
     const url=typeof d.u==='string' && /^https?:\/\//.test(d.u) ? d.u : '';
     const dup=url && S.campaigns.find(c=>c.url && normUrl(c.url)===normUrl(url));
@@ -1024,12 +1053,70 @@ function handleImport(){
     window.scrollTo({top:0});
 }
 
+/* ====== 拡張機能「懸賞手帳 連動」とのやりとり ======
+   拡張機能は同じページの中から window.postMessage で話しかけてくる。
+   手帳 → 拡張: 自分の情報と、応募できる懸賞（URL）の一覧
+   拡張 → 手帳: 応募ページで記録した「応募した」と、取り込んだページ */
+let EXT=null;
+function syncPayload(){
+    return {profile:S.profile, campaigns:S.campaigns.filter(c=>/^https?:\/\//i.test(c.url||'') && !isEnded(c) && c.status!=='won' && c.status!=='lost')
+        .map(c=>({id:c.id,title:c.title,url:c.url,daily:!!c.daily}))};
+}
+function extSync(){ if(EXT) window.postMessage({source:'kensho-app',type:'sync',data:syncPayload()},'*'); }
+function applyExtEntries(list){
+    const done=[], names=[];
+    for(const e of list||[]){
+        if(!e || typeof e.id!=='string') continue;
+        done.push(e.id);
+        const c=S.campaigns.find(x=>x.id===e.cid); if(!c) continue;
+        const at=typeof e.at==='string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(e.at) ? e.at.slice(0,16) : ymd(new Date())+'T00:00';
+        const day=at.slice(0,10);
+        if(S.entries.some(x=>x.cid===c.id && x.at.slice(0,10)===day)) continue;
+        if(!c.daily && S.entries.some(x=>x.cid===c.id)) continue;
+        S.entries.push({cid:c.id,at,src:'ext'});
+        if(c.status==='open') c.status='applied';
+        names.push(c.title);
+    }
+    if(names.length){ save(); render(); toast(`拡張機能から応募を記録しました: ${names.length}件`); }
+    return done;
+}
+window.addEventListener('message',e=>{
+    if(e.source!==window) return;
+    const d=e.data; if(!d || d.source!=='kensho-ext') return;
+    if(d.type==='ready'){ EXT={version:String(d.version||'')}; extSync(); if(S.ui.tab==='fill') renderFill(); return; }
+    if(d.type==='entries'){
+        const ack=applyExtEntries(d.entries);
+        const imp=Array.isArray(d.imports)?d.imports:[];
+        if(imp.length) handleImportData(imp[0]);
+        if(ack.length||imp.length) window.postMessage({source:'kensho-app',type:'ack',entries:ack,imports:imp.map(x=>x&&x.id).filter(Boolean)},'*');
+    }
+});
+window.postMessage({source:'kensho-app',type:'hello'},'*');
+
+/* ====== 応募ページから戻ってきたら「応募できましたか？」 ====== */
+let asking=false;
+function checkReturn(){
+    const po=S.pendingOpen; if(!po || asking || document.visibilityState!=='visible') return;
+    if(Date.now()-po.at < 8000) return;           // すぐ戻ってきた場合は聞かない
+    S.pendingOpen=null; save();
+    if(Date.now()-po.at > 6*3600*1000) return;     // 6時間以上前のものは聞かない
+    const c=S.campaigns.find(x=>x.id===po.cid);
+    if(!c || isEnded(c) || c.status==='won' || c.status==='lost') return;
+    if(c.daily ? enteredOn(c,todayStr()) : c.status!=='open') return;   // 拡張機能などで記録済み
+    asking=true;
+    ask(`「${c.title}」に応募できましたか？`,'応募した','まだ').then(ok=>{ asking=false; if(ok) onCardAction('applied',c.id); });
+}
+document.addEventListener('visibilitychange',checkReturn);
+window.addEventListener('focus',checkReturn);
+
 /* ====== 自動入力タブ ====== */
 const PF=['last','first','lastKana','firstKana','zip','pref','city','addr','building','tel','email','birth','gender'];
 function renderFill(){
     const p=S.profile;
     PF.forEach(k=>{ const el=F('p-'+k); if(el) el.value=p[k]||''; });
     F('bookmarklet').href = bookmarkletCode();
+    F('ext-status').innerHTML = EXT ? '✅ 拡張機能「懸賞手帳 連動」とつながっています。登録した懸賞の応募ページを開くと自動で入力され、応募すると自動で記録されます。'
+                                    : '拡張機能はまだつながっていません（入れていない、またはこの開き方では使えません）。';
     const items=[['姓',p.last],['名',p.first],['氏名',[p.last,p.first].filter(Boolean).join('　')],['セイ',p.lastKana],['メイ',p.firstKana],
         ['郵便番号',p.zip],['都道府県',p.pref],['市区町村',p.city],['番地',p.addr],['建物',p.building],['住所まとめて',(p.pref||'')+(p.city||'')+(p.addr||'')+(p.building?' '+p.building:'')],
         ['電話',p.tel],['メール',p.email],['生年月日',p.birth?p.birth.replace(/-/g,'/'):'']].filter(x=>x[1]);
@@ -1063,11 +1150,13 @@ async function saveFile(name,text,mime){
     const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([text],{type:mime})); a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 }
 // 確認ダイアログ（ブラウザの confirm が使えない画面でも動くよう、ページ内に出す）
-function ask(msg){
+function ask(msg,yes,no){
     return new Promise(res=>{
         const bg=document.createElement('div'); bg.className='askbg';
-        bg.innerHTML='<div class="askbox" role="alertdialog" aria-modal="true"><p></p><div class="row" style="justify-content:flex-end"><button class="btn" data-a="0">やめる</button><button class="btn primary" data-a="1">はい</button></div></div>';
+        bg.innerHTML='<div class="askbox" role="alertdialog" aria-modal="true"><p></p><div class="row" style="justify-content:flex-end"><button class="btn" data-a="0"></button><button class="btn primary" data-a="1"></button></div></div>';
         bg.querySelector('p').textContent=msg;
+        bg.querySelector('[data-a="0"]').textContent=no||'やめる';
+        bg.querySelector('[data-a="1"]').textContent=yes||'はい';
         const done=v=>{ bg.remove(); document.removeEventListener('keydown',key); res(v); };
         const key=e=>{ if(e.key==='Escape') done(false); };
         bg.addEventListener('click',e=>{ const b=e.target.closest('[data-a]'); if(b) done(b.dataset.a==='1'); else if(e.target===bg) done(false); });
@@ -1114,6 +1203,7 @@ function bind(){
         const cc=e.target.closest('[data-cat]'); if(cc){ S.ui.cat=cc.dataset.cat; save(); renderList(); return; }
         const vv=e.target.closest('[data-value]'); if(vv){ S.ui.value=+vv.dataset.value; save(); renderList(); return; }
         const cp=e.target.closest('[data-copy]'); if(cp){ copyText(cp.dataset.copy); return; }
+        const op=e.target.closest('a[data-open]'); if(op){ S.pendingOpen={cid:op.dataset.open,at:Date.now()}; save(); return; }
     });
     [['f-status','status'],['f-method','method'],['f-sort','sort']].forEach(([id,k])=>F(id).addEventListener('change',e=>{S.ui[k]=e.target.value; save(); renderList();}));
     F('f-q').addEventListener('input',e=>{S.ui.q=e.target.value; renderList();});
@@ -1144,6 +1234,7 @@ function bind(){
     });
     F('btn-copy-bm').addEventListener('click',()=>copyText(bookmarkletCode()));
     F('btn-copy-grab').addEventListener('click',()=>copyText(grabBookmarkletCode()));
+    F('btn-copy-sync').addEventListener('click',()=>copyText('KENSHO-SYNC:'+JSON.stringify(syncPayload())));
     window.addEventListener('hashchange',handleImport);
     F('btn-copy-hagaki').addEventListener('click',()=>copyText(F('hagaki').textContent));
     F('btn-export').addEventListener('click',()=>{

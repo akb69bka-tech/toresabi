@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>懸賞手帳 連動</title>
+<style>
+body{margin:0;width:320px;font:13px/1.6 'Hiragino Kaku Gothic ProN','Noto Sans JP','Yu Gothic UI','Meiryo',sans-serif;color:#2a1d17;background:#f6f1ec}
+header{background:#a8321e;color:#fff;padding:10px 14px;font-weight:700;font-size:15px}
+main{padding:10px 14px 14px;display:flex;flex-direction:column;gap:10px}
+.card{background:#fff;border:1px solid #e2d6cb;border-radius:10px;padding:10px}
+h2{font-size:13px;margin:0 0 6px}
+button{font:inherit;border:1px solid #e2d6cb;background:#fff;border-radius:8px;padding:6px 10px;cursor:pointer;width:100%;margin-top:6px}
+button.p{background:#a8321e;border-color:#a8321e;color:#fff;font-weight:700}
+.muted{color:#6e5d53;font-size:12px}
+textarea{width:100%;box-sizing:border-box;height:60px;font:12px monospace;border:1px solid #e2d6cb;border-radius:8px}
+label{display:flex;gap:6px;align-items:center}
+ul{margin:4px 0 0;padding-left:1.1rem}
+#msg{min-height:1.2em;font-weight:700;color:#1f6b45}
+</style>
+</head>
+<body>
+<header>懸賞手帳 連動</header>
+<main>
+  <div id="msg" role="status"></div>
+  <div class="card">
+    <h2>このページ</h2>
+    <button class="p" id="fill">このページで入力する</button>
+    <button id="grab">このページを懸賞手帳に取り込む</button>
+    <div class="muted">送信ボタンは押しません。内容を確認して、送信はご自身で。</div>
+  </div>
+  <div class="card">
+    <h2>状態</h2>
+    <div id="state"></div>
+    <label style="margin-top:6px"><input type="checkbox" id="auto"> 登録した懸賞のページを開いたら自動で入力する</label>
+  </div>
+  <div class="card">
+    <h2>記録待ちの応募</h2>
+    <div class="muted">懸賞手帳を開くと、自動で手帳に記録されます。</div>
+    <ul id="pending"></ul>
+  </div>
+  <details class="card">
+    <summary>同期コードを貼り付け（claude.ai で手帳を開いている場合）</summary>
+    <textarea id="code" placeholder="懸賞手帳の「自動入力」タブでコピーした同期コード"></textarea>
+    <button id="load">読み込む</button>
+  </details>
+</main>
+<script src="popup.js"></script>
+</body>
+</html>
