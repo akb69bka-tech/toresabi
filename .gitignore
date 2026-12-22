@@ -9,3 +9,9 @@ __pycache__/
 .pytest_cache/
 samples/real_us/
 成長株発掘_結果.txt
+# ショート動画 自動生成の実行時ファイル（API キー入りの設定・素材・出力）
+shorts_config.yaml
+shorts_topics.csv
+trends_manual.csv
+shorts_assets/
+shorts_out/
