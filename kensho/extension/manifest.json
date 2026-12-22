@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "懸賞手帳 連動",
+  "version": "1.0.0",
+  "description": "懸賞手帳に登録した懸賞の応募フォームに自分の情報を自動で入力し、応募を手帳に記録します。送信ボタンは押しません。",
+  "permissions": ["storage", "activeTab", "scripting"],
+  "action": { "default_popup": "popup.html", "default_title": "懸賞手帳 連動" },
+  "content_scripts": [
+    {
+      "matches": ["https://akb69bka-tech.github.io/*", "http://localhost/*", "http://127.0.0.1/*", "file:///*"],
+      "js": ["bridge.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["fill.js", "campaign.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
