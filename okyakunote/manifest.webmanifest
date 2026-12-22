@@ -1,0 +1,17 @@
+{
+  "name": "お客様ノート",
+  "short_name": "お客様ノート",
+  "description": "お客様ごとの関係を管理し、LINE返信を半自動化し、売上から上客を判定するアプリ",
+  "lang": "ja",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f6f1f3",
+  "theme_color": "#5a1f3c",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

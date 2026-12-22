@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>データの扱い｜お客様ノート</title>
+<style>
+:root{--bg:#f6f1f3;--fg:#241a20;--muted:#6f5f68;--accent:#8a2c5a;--line:#e6dbe0}
+@media (prefers-color-scheme: dark){:root{--bg:#161014;--fg:#f1e8ec;--muted:#b3a2ab;--accent:#e48ab4;--line:#3a2d34;color-scheme:dark}}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:'Hiragino Kaku Gothic ProN','Noto Sans JP',sans-serif;line-height:1.8;padding-inline:16px}
+main{max-width:680px;margin:0 auto;padding-block:28px 60px}
+h1{font-size:1.4rem;margin:0 0 4px} h2{font-size:1.05rem;margin:28px 0 6px;color:var(--accent)}
+p,li{font-size:.95rem} .muted{color:var(--muted);font-size:.85rem}
+</style>
+</head>
+<body>
+<main>
+<h1>データの扱い</h1>
+<p class="muted">お客様ノート</p>
+
+<h2>保存する場所</h2>
+<p>お客様の情報・売上・連絡の記録・文体見本・APIキーは、この端末のブラウザの中（localStorage）にだけ保存します。運営者のサーバーには送りません。</p>
+
+<h2>暗号化</h2>
+<p>保存するときは、あなたが決めたパスコードから作った鍵（PBKDF2・SHA-256・31万回）で AES-GCM（256ビット）暗号化します。パスコードそのものは保存しません。パスコードを忘れるとだれにも復元できません。</p>
+<p>アプリを開いたままバックグラウンドに3分以上置くと、自動でロックします。</p>
+
+<h2>AI に送る内容</h2>
+<p>次のボタンを押したときだけ、その処理に必要な内容を Anthropic 社の Claude API に直接送ります。</p>
+<ul>
+<li>「自分らしい返信を3つ作る」：受信メッセージ、伝えたいこと、選んだお客様の呼び名・LINE名・誕生日・好み・メモ・来店回数、最近のやりとり（最大12件）、文体見本（最大40件）</li>
+<li>伝票・レシートの写真：写真（縮小したもの）と、登録済みお客様の LINE名一覧</li>
+</ul>
+<p>Anthropic 社での扱いは同社のプライバシーポリシーに従います（<a href="https://www.anthropic.com/legal/privacy">https://www.anthropic.com/legal/privacy</a>）。お客様の個人情報を AI に送ることについては、必要に応じてお店のルールや個人情報保護法上の扱いを確認してください。</p>
+
+<h2>LINE との関係</h2>
+<p>このアプリは LINE と自動では接続しません。受信メッセージのコピー＆貼り付けと、LINE の「トーク履歴を送信」で作ったテキストの取り込みだけを行います。</p>
+
+<h2>消すには</h2>
+<p>設定 →「すべてのデータを消す」で端末内のデータを消せます。</p>
+</main>
+</body>
+</html>
