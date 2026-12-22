@@ -1,0 +1,4 @@
+config.json
+relay.log*
+radiation.csv
+__pycache__/
