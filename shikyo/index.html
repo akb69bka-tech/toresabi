@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>野菜の全国市況</title>
+<style>
+:root{--bg:#f4f6f1;--card:#fff;--ink:#1c2419;--sub:#55604f;--line:#dbe1d5;--accent:#2b6b34;--accent-ink:#fff;--soft:#e6efe3;--up:#b3261e;--down:#1c5cab;--warn:#fff1cc;--warn-ink:#5b4300;--chart:#2a78d6}
+@media (prefers-color-scheme:dark){:root{--bg:#141813;--card:#1e241c;--ink:#eef2ea;--sub:#aab5a3;--line:#374033;--accent:#8fce96;--accent-ink:#10200f;--soft:#2a3527;--up:#ff9a90;--down:#8fbcf5;--warn:#453a17;--warn-ink:#ffe7a3;--chart:#3987e5}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,BlinkMacSystemFont,"Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic UI",Meiryo,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:20px 16px 60px}
+header{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}
+h1{font-size:1.5rem;margin:0;line-height:1.3}
+h2{font-size:1.2rem;margin:0}
+p{margin:.4em 0}
+.sub{color:var(--sub);font-size:.875rem}
+button,select,input{font:inherit;color:inherit}
+button,select,input[type=search]{min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:8px 14px}
+button{cursor:pointer}
+button.main{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:700}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid var(--chart);outline-offset:2px}
+.panel>.sub{margin-top:4px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bar{margin:16px 0;gap:12px}
+.bar label{display:flex;gap:6px;align-items:center}
+.note{background:var(--warn);color:var(--warn-ink);padding:12px 14px;border-radius:8px;margin:14px 0;font-weight:600}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:16px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:14px;align-items:start}
+.grid .panel{margin:0}
+.items{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:8px;margin:12px 0}
+.items label{display:flex;gap:8px;align-items:center;min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;cursor:pointer}
+.items label:has(:checked){background:var(--soft);border-color:var(--accent);font-weight:700}
+.items input{width:20px;height:20px;accent-color:var(--accent);flex:none}
+.head{display:flex;justify-content:space-between;gap:8px;align-items:start}
+.head .row{gap:2px;flex-wrap:nowrap}
+.head button{min-width:44px;padding:4px;border-color:transparent;background:transparent;color:var(--sub)}
+.price{font-size:2rem;font-weight:700;line-height:1.2}
+.price small{font-size:.95rem;font-weight:400;color:var(--sub)}
+.up{color:var(--up)}.down{color:var(--down)}
+.up,.down{font-weight:700}
+.chart{position:relative;margin:10px 0 4px}
+.chart svg{display:block;width:100%;height:84px;touch-action:pan-y}
+.tip{position:absolute;top:-6px;background:var(--ink);color:var(--bg);font-size:.8rem;padding:2px 8px;border-radius:6px;pointer-events:none;white-space:nowrap}
+.ends{display:flex;justify-content:space-between}
+details{margin-top:8px;border-top:1px solid var(--line)}
+summary{cursor:pointer;padding:10px 0}
+table{border-collapse:collapse;width:100%;font-size:.9rem;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:6px 4px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{color:var(--sub);font-weight:400}
+a{color:var(--accent)}
+@media print{.noprint{display:none!important}body{background:#fff;color:#000}.grid .panel{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div><h1>野菜の全国市況</h1><div class="sub" id="asof">読み込み中です</div></div>
+  <div class="row noprint">
+    <button id="openPick">品目を選ぶ</button>
+    <button class="main" id="copy" disabled>報告文をコピー</button>
+    <button id="print" disabled>印刷</button>
+  </div>
+</header>
+<div class="note" id="staleNote" hidden></div>
+<section class="panel" id="empty" hidden>
+  <h2>市況データを読み込めませんでした</h2>
+  <p>電波の状態を確認して、もう一度お試しください。</p>
+  <button class="main" id="retry">もう一度読み込む</button>
+</section>
+<section class="panel noprint" id="picker" hidden>
+  <h2>表示する品目を選ぶ</h2>
+  <p class="sub">選んだ品目だけが表示されます。選んだ内容は、この端末に保存されます。</p>
+  <div class="row">
+    <input type="search" id="q" placeholder="品目名でさがす" aria-label="品目名でさがす">
+    <button id="all">すべて選ぶ</button><button id="none">すべて外す</button>
+  </div>
+  <div class="items" id="items"></div>
+  <button class="main" id="done">この品目で見る</button>
+</section>
+<section id="report" hidden>
+  <div class="row bar noprint">
+    <label>時期 <select id="date"></select></label>
+    <label>地域 <select id="city"></select></label>
+  </div>
+  <div class="grid" id="cards"></div>
+  <p class="sub">値段は卸売市場での1kgあたりの値段（お店の値段ではありません）です。10日ごとの平均で、上旬は1〜10日、中旬は11〜20日、下旬は21日〜月末です。「全国の主要市場」は、農林水産省が調べている14の都市・県にある主な市場をまとめたものです。</p>
+  <p class="sub">今日の値段を知りたいときは、<a href="https://www.seisen.maff.go.jp/seisen/bs04b040md001/BS04B040UC020SC998-Evt001.do" target="_blank" rel="noopener">農林水産省の日別調査</a>を見てください。</p>
+</section>
+<p class="sub" id="source"></p>
+<div class="sub" id="status" role="status"></div>
+</main>
+<script src="data/market.js"></script>
+<script>
+'use strict';
+const RAW='https://raw.githubusercontent.com/akb69bka-tech/toresabi/main/shikyo/data/market.js';
+const KEY='shikyo-items-v1', $=id=>document.getElementById(id);
+const Q=0,P=1,YOY=2,PREV=3; // 1マスの中身: 入荷量t, 価格円/kg, 前年比%, 前旬比%
+// ふだんの呼び名や漢字でもさがせるようにする
+const ALIAS={だいこん:'大根',かぶ:'蕪',にんじん:'人参',ごぼう:'牛蒡',たけのこ:'筍',れんこん:'蓮根',はくさい:'白菜',みずな:'水菜',こまつな:'小松菜',ちんげんさい:'チンゲン菜',ほうれんそう:'ほうれん草',ねぎ:'葱 長ねぎ',しゅんぎく:'春菊',セルリー:'セロリ',かぼちゃ:'南瓜',きゅうり:'胡瓜',なす:'茄子',スイートコーン:'とうもろこし トウモロコシ',さやえんどう:'絹さや',実えんどう:'グリーンピース',そらまめ:'空豆',えだまめ:'枝豆',かんしょ:'さつまいも サツマイモ 薩摩芋',ばれいしょ:'じゃがいも ジャガイモ 馬鈴薯',さといも:'里芋',やまのいも:'長いも 山芋',たまねぎ:'玉ねぎ 玉葱',にんにく:'ニンニク 大蒜',しょうが:'生姜',生しいたけ:'椎茸',ミニトマト:'プチトマト'};
+let data=null, picked=[], date=0, city='', nation='';
+try{const v=JSON.parse(localStorage.getItem(KEY));if(Array.isArray(v))picked=v.filter(x=>typeof x==='string')}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(picked))}catch(e){}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const yen=n=>Math.round(n).toLocaleString('ja-JP');
+const cell=(item,c,i)=>data.data[item]?.[c]?.[i]??null;
+const price=(item,c,i)=>cell(item,c,i)?.[P]??null;
+const when=i=>data.periods[i].label;
+
+/* 比べた結果: 100 が「同じ」 */
+const cls=r=>r==null||Math.abs(r-100)<.05?'':r>100?'up':'down';
+function ratio(r){
+  if(r==null)return 'データなし';
+  const d=r-100;
+  return Math.abs(d)<.05?'同じ':`${d>0?'▲':'▼'} ${Math.abs(d).toFixed(1)}％ ${d>0?'高い':'安い'}`;
+}
+const line=(name,r)=>`<div>${name} <span class="${cls(r)}">${ratio(r)}</span></div>`;
+function ranked(item,i){return data.cities.filter(c=>c!==nation).map(c=>({c,v:cell(item,c,i)})).filter(r=>r.v&&r.v[P]!=null).sort((a,b)=>b.v[P]-a.v[P])}
+const shown=()=>picked.filter(n=>data.items.includes(n));
+
+/* ---- 画面 ---- */
+function doneLabel(){const c=shown().length;$('done').disabled=!c;$('done').textContent=c?`この${c}品目で見る`:'品目を1つ以上選んでください'}
+const found=()=>{const q=$('q').value.trim();return data.items.filter(n=>n.includes(q)||(ALIAS[n.replace('（輸入）','')]||'').includes(q))};
+function drawPicker(){
+  $('items').innerHTML=found().map(n=>`<label><input type="checkbox" value="${esc(n)}" ${picked.includes(n)?'checked':''}>${esc(n)}</label>`).join('')||'<p>見つかりません。ひらがなやカタカナでも試してください。</p>';
+  doneLabel();
+}
+function chart(item){
+  const pts=data.periods.map((_,i)=>({i,v:price(item,city,i)})).filter(o=>o.v!=null&&o.i<=date);
+  if(pts.length<2)return '';
+  const vs=pts.map(o=>o.v),lo=Math.min(...vs),hi=Math.max(...vs),span=hi-lo||1,a=pts[0].i,b=pts.at(-1).i;
+  const xy=pts.map(o=>[4+(o.i-a)/(b-a)*290,74-(o.v-lo)/span*64]);
+  // データのない旬は線をつながない
+  const path=xy.map((p,k)=>`${k&&pts[k].i===pts[k-1].i+1?'L':'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`+(k&&pts[k].i===pts[k-1].i+1?'':'h.01')).join('');
+  const [lx,ly]=xy.at(-1);
+  return `<div class="chart" data-pts="${esc(JSON.stringify(pts.map((o,k)=>[xy[k][0],o.i,o.v])))}">
+<svg viewBox="0 0 300 84" preserveAspectRatio="none" role="img" aria-label="${esc(item)}の値段の動き。${when(a)}から${when(b)}まで。最低${yen(lo)}円、最高${yen(hi)}円">
+<line x1="4" x2="296" y1="80" y2="80" stroke="var(--line)" vector-effect="non-scaling-stroke"/>
+<path d="${path}" fill="none" stroke="var(--chart)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+<path d="M${lx} ${ly}h.01" stroke="var(--chart)" stroke-width="9" stroke-linecap="round" vector-effect="non-scaling-stroke"/>
+<line class="cross" y1="4" y2="80" stroke="var(--sub)" vector-effect="non-scaling-stroke" visibility="hidden"/></svg><div class="tip" hidden></div></div>
+<div class="ends sub"><span>${when(a)}から</span><span>最低 ${yen(lo)}円 / 最高 ${yen(hi)}円</span></div>`;
+}
+function card(item,k,n){
+  const v=cell(item,city,date),r=ranked(item,date),e=esc(item),o=data.origins[item]?.[date]||[];
+  const head=`<div class="head"><h2>${e}</h2><div class="row noprint"><button data-move="-1" data-item="${e}" aria-label="${e}を前へ" ${k?'':'disabled'}>↑</button><button data-move="1" data-item="${e}" aria-label="${e}を後ろへ" ${k<n-1?'':'disabled'}>↓</button><button data-del="${e}" aria-label="${e}を外す">×</button></div></div>`;
+  if(!v||v[P]==null)return `<article class="panel">${head}<p>${esc(city)}の${when(date)}は、データがありません。</p></article>`;
+  const hl=city===nation&&r.length>1?`<div class="sub">一番高い: ${esc(r[0].c)} ${yen(r[0].v[P])}円<br>一番安い: ${esc(r.at(-1).c)} ${yen(r.at(-1).v[P])}円</div>`:'';
+  const org=city===nation&&o.length?`<div class="sub">おもな産地: ${o.slice(0,3).map(x=>esc(x[0])).join('、')}</div>`:'';
+  const tbl=r.length?`<details><summary>都市ごとの値段（${r.length}か所）</summary><table><thead><tr><th>都市</th><th>円/kg</th><th>前の旬より</th><th>入荷量</th></tr></thead><tbody>${r.map(({c,v})=>`<tr><td>${esc(c)}</td><td>${yen(v[P])}</td><td class="${cls(v[PREV])}">${v[PREV]==null?'－':cls(v[PREV])?(v[PREV]>100?'▲':'▼')+Math.abs(v[PREV]-100).toFixed(1)+'％':'同じ'}</td><td>${v[Q]==null?'－':v[Q].toLocaleString('ja-JP')+' t'}</td></tr>`).join('')}</tbody></table></details>`:'';
+  return `<article class="panel">${head}<div class="price">${yen(v[P])}<small> 円/kg</small></div>${line('前の旬より',v[PREV])}${line('去年の同じころより',v[YOY])}${hl}${org}${chart(item)}${tbl}</article>`;
+}
+function draw(){
+  const s=shown();
+  $('cards').innerHTML=s.map((n,k)=>card(n,k,s.length)).join('');
+  $('asof').textContent=`${when(date)}・${city}`;
+  $('copy').disabled=$('print').disabled=!s.length||!$('picker').hidden;
+}
+function mode(pick){
+  if(!shown().length)pick=true;
+  $('picker').hidden=!pick;$('report').hidden=pick;$('openPick').disabled=pick;
+  if(pick)drawPicker();
+  draw();
+}
+function reportText(){
+  return [`【野菜市況】${when(date)} ${city}（卸売価格・1kgあたり）`,
+    ...shown().map(n=>{
+      const v=cell(n,city,date);if(!v||v[P]==null)return `・${n}: データなし`;
+      const r=ranked(n,date);
+      return `・${n}: ${yen(v[P])}円（前の旬より ${ratio(v[PREV])}、去年より ${ratio(v[YOY])}）`+(city===nation&&r.length>1?`\n　高い: ${r[0].c} ${yen(r[0].v[P])}円 / 安い: ${r.at(-1).c} ${yen(r.at(-1).v[P])}円`:'');
+    }),`出典: ${data.source}を加工して作成`].join('\n');
+}
+function start(d){
+  const first=!data,keep=data&&data.periods[date].id;
+  data=d;nation=d.cities[0];
+  if(first){city=nation;date=d.periods.length-1}else date=Math.max(0,d.periods.findIndex(p=>p.id===keep));
+  $('empty').hidden=true;$('openPick').hidden=false;
+  $('date').innerHTML=d.periods.map((p,i)=>`<option value="${i}">${p.label}</option>`).reverse().join('');
+  $('date').value=date;
+  $('city').innerHTML=d.cities.map(c=>`<option>${esc(c)}</option>`).join('');$('city').value=city;
+  const id=d.periods.at(-1).id,end=Date.UTC(2000+ +id.slice(0,2),+id.slice(2,4)-1,+id[4]*10);
+  const age=Math.floor((Date.now()-end)/864e5);
+  $('staleNote').hidden=age<35;
+  $('staleNote').textContent=`一番新しいデータが${d.periods.at(-1).label}のものです。取り込みが止まっているかもしれません。`;
+  $('source').innerHTML=`出典: <a href="${esc(d.sourceUrl)}" target="_blank" rel="noopener">${esc(d.source)}</a>を加工して作成`;
+  mode(first?false:!$('picker').hidden);
+}
+async function load(){
+  if(window.MARKET)start(window.MARKET);
+  // パソコンに保存したファイルを直接開いたときは、GitHubから最新のデータをもらう
+  if(!window.MARKET||location.protocol==='file:'){
+    try{
+      const r=await fetch(RAW,{cache:'no-cache'});if(!r.ok)throw 0;
+      const d=JSON.parse((await r.text()).replace(/^window\.MARKET=/,'').replace(/;\s*$/,''));
+      if(!data||d.periods.at(-1).id>data.periods.at(-1).id){
+        const latest=!data||date===data.periods.length-1;start(d);
+        if(latest){date=d.periods.length-1;$('date').value=date;draw()}
+      }
+    }catch(e){}
+  }
+  if(!data){$('asof').textContent='データなし';$('empty').hidden=false;$('openPick').hidden=true}
+}
+/* ---- 操作 ---- */
+$('retry').onclick=()=>location.reload();
+$('openPick').onclick=()=>{$('q').value='';mode(true);$('q').focus()};
+$('done').onclick=()=>mode(false);
+$('q').oninput=drawPicker;
+$('items').onchange=e=>{const n=e.target.value;picked=picked.filter(x=>x!==n);if(e.target.checked)picked.push(n);save();doneLabel()};
+$('all').onclick=()=>{picked=[...picked,...found().filter(n=>!picked.includes(n))];save();drawPicker()};
+$('none').onclick=()=>{picked=[];save();drawPicker()};
+$('date').onchange=e=>{date=+e.target.value;draw()};
+$('city').onchange=e=>{city=e.target.value;draw()};
+$('print').onclick=()=>print();
+$('copy').onclick=async()=>{
+  const t=reportText();let ok=false;
+  try{await navigator.clipboard.writeText(t);ok=true}catch(e){
+    const a=document.createElement('textarea');a.value=t;document.body.append(a);a.select();ok=document.execCommand('copy');a.remove()}
+  $('copy').textContent=ok?'コピーしました':'コピーできませんでした';$('status').textContent=$('copy').textContent;
+  setTimeout(()=>{$('copy').textContent='報告文をコピー';$('status').textContent=''},2000);
+};
+$('cards').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.del){picked=picked.filter(n=>n!==b.dataset.del);save();mode(false);return}
+  const s=shown(),i=s.indexOf(b.dataset.item),o=s[i+ +b.dataset.move];if(!o)return;
+  const x=picked.indexOf(b.dataset.item),y=picked.indexOf(o);[picked[x],picked[y]]=[picked[y],picked[x]];save();draw();
+};
+$('cards').addEventListener('pointermove',e=>{
+  const c=e.target.closest('.chart');if(!c)return;
+  const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*300;
+  const p=JSON.parse(c.dataset.pts).reduce((a,b)=>Math.abs(b[0]-x)<Math.abs(a[0]-x)?b:a);
+  const l=c.querySelector('.cross'),t=c.querySelector('.tip');
+  l.setAttribute('x1',p[0]);l.setAttribute('x2',p[0]);l.setAttribute('visibility','visible');
+  t.hidden=false;t.textContent=`${when(p[1])} ${yen(p[2])}円`;
+  t.style.left=Math.max(0,Math.min(r.width-t.offsetWidth,p[0]/300*r.width-t.offsetWidth/2))+'px';
+});
+$('cards').addEventListener('pointerout',e=>{const c=e.target.closest('.chart');if(c&&!c.contains(e.relatedTarget)){c.querySelector('.tip').hidden=true;c.querySelector('.cross').setAttribute('visibility','hidden')}});
+load();
+</script>
+</body>
+</html>
