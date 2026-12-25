@@ -789,7 +789,7 @@ function updateLiveBubble(){
     const side = liveView || activeSide || 'A';
     lb.classList.toggle('right', side === 'A');
     lb.classList.toggle('left', side === 'B');
-    lb.classList.toggle('center', side === 'E');
+    lb.classList.toggle('center', isExtra(side));
     if(has) scrollChat();
 }
 
@@ -814,7 +814,7 @@ function addHistory(src, tgt, from, to, side){
 }
 function transHtml(h){
     if(!h.tgt) return '<span class="dots">翻訳中…</span>';
-    if(h.side === 'E' && h.tgt2){
+    if(h.tgt2){   // 旧形式（2言語併記）の履歴の互換表示
         return langOf(h.to2 || settings.langA).flag + ' ' + esc(h.tgt2) + '<br>' +
                langOf(h.to).flag + ' ' + esc(h.tgt);
     }
@@ -1120,7 +1120,7 @@ function updateMicUI(){
     $('btnAutoIcon').textContent = conv ? '停止' : '開始';
     $('btnAutoLabel').textContent = conv ? 'タップで会話を終了' : 'タップして会話を開始';
     $('btnAutoSub').textContent = conv ? '吹き出しをタップするともう一度読み上げます'
-        : langOf(settings.langA).name + '・' + langOf(settings.langB).name + '・英語を自動で聞き分けます';
+        : langOf(settings.langA).name + '・' + langOf(settings.langB).name + '・英語・中国語（台湾）を自動で聞き分けます';
     $('subAuto').classList.toggle('primary', conv);
 }
 
@@ -1143,11 +1143,11 @@ function updateTurnUI(){
     $('turnBanner').classList.toggle('show', autoMode || dualMode);
     if(dualMode){
         const a = langOf(settings.langA), b = langOf(settings.langB);
-        const hasE = dualRecs.some(d => d.side === 'E');
+        const extras = dualRecs.filter(d => isExtra(d.side)).map(d => langOf(extraLang(d.side)));
         const pn = langOf(effectivePartner()).name;
-        $('turnText').textContent = a.flag + ' ' + b.flag + (hasE ? ' 🇺🇸' : '') + ' どの言語でもそのまま話してください';
+        $('turnText').textContent = a.flag + ' ' + b.flag + (extras.length ? ' ' + extras.map(l => l.flag).join(' ') : '') + ' どの言語でもそのまま話してください';
         $('turnHint').textContent = (partnerLang ? '相手の言語: ' + pn + '（自動検出）・' : '') +
-            a.name + ' / ' + b.name + (hasE ? ' / English' : '') + ' を自動判別中';
+            [a.name, b.name].concat(extras.map(l => l.name)).join(' / ') + ' を自動判別中';
         return;
     }
     if(!autoMode) return;
@@ -1162,6 +1162,15 @@ function updateTurnUI(){
    同時併用できない環境では従来の交互モードへ自動フォールバック。 ---------- */
 let dualMode = false;
 let dualRecs = [];
+// フリー会話で A/B に加えて常時聞き分ける言語（言語バーで選択中のものは除外）
+const FREE_EXTRAS = ['en', 'zh-TW'];
+const isExtra = side => typeof side === 'string' && side.indexOf('X:') === 0;
+const extraLang = side => side.slice(2);
+function sideLangCode(side){
+    if(isExtra(side)) return extraLang(side);
+    return side === 'B' ? settings.langB : settings.langA;
+}
+const KANA_RE = /[\u3040-\u30ff\u31f0-\u31ff]/g;   // かなは日本語にしかない
 let partnerLang = null;      // 検出した相手の言語。こちら（日本語）の発話はこの言語へ訳す
 function effectivePartner(){ return partnerLang || settings.langB; }
 function setPartnerLang(code){
@@ -1176,11 +1185,12 @@ let dualStartedAt = 0;
 let utterWindow = null;
 let liveView = null;         // ライブ吹き出しの表示位置（'A'|'B'|'E'）
 let lastResolveAt = 0;       // 直前の発話確定時刻（残響の重複確定を防ぐ）
-const dualInterims = {A:'', B:'', E:''};
+let dualInterims = {};
+function resetInterims(){ for(const k in dualInterims) dualInterims[k] = ''; }
 
 function makeDualRec(side){
     const rec = new SR();
-    rec.lang = side === 'E' ? 'en-US' : langOf(dirFor(side).from).speech;
+    rec.lang = langOf(sideLangCode(side)).speech;
     rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
@@ -1226,12 +1236,15 @@ function startDual(){
     acquireWakeLock();
     activeSide = 'A';
     partnerLang = null;
-    dualInterims.A = ''; dualInterims.B = ''; dualInterims.E = '';
     liveView = null;
     lastResolveAt = 0;
     dualStartedAt = Date.now();
     const sides = ['A', 'B'];
-    if(settings.langA !== 'en' && settings.langB !== 'en') sides.push('E');   // 英語も同時判別
+    for(const code of FREE_EXTRAS){
+        if(code !== settings.langA && code !== settings.langB) sides.push('X:' + code);
+    }
+    dualInterims = {};
+    sides.forEach(k => { dualInterims[k] = ''; });
     dualRecs = sides.map(makeDualRec);
     try{
         dualRecs.forEach(d => startRec(d.rec));
@@ -1253,7 +1266,7 @@ function stopDual(){
         if(d.rec.__track){ try{ d.rec.__track.stop(); }catch(e){} }
     });
     dualRecs = [];
-    dualInterims.A = ''; dualInterims.B = ''; dualInterims.E = '';
+    resetInterims();
     liveView = null;
 }
 function dualFailed(){
@@ -1276,16 +1289,16 @@ function stopAll(){
 // 発話途中のプレビュー：いちばん長い認識結果を表示
 function dualInterim(side, text){
     dualInterims[side] = text;
-    let bestSide = 'A';
-    for(const k of ['B', 'E']) if(dualInterims[k].length > dualInterims[bestSide].length) bestSide = k;
+    let bestSide = side;
+    for(const k in dualInterims) if(dualInterims[k].length > dualInterims[bestSide].length) bestSide = k;
     const bestText = dualInterims[bestSide];
     if(!bestText) return;
     liveView = bestSide;
-    if(bestSide !== 'E') activeSide = bestSide;
+    if(!isExtra(bestSide)) activeSide = bestSide;
     setPane('src', bestText, true);
     if(settings.interim){
         clearTimeout(interimTimer);
-        const from = bestSide === 'E' ? 'en' : dirFor(bestSide).from;
+        const from = sideLangCode(bestSide);
         const to = bestSide === 'A' ? effectivePartner() : settings.langA;
         const snapshot = bestText;
         interimTimer = setTimeout(async () => {
@@ -1313,19 +1326,29 @@ function dualFinal(side, text, conf){
     }
 }
 function quickWin(c){
-    if(c.side === 'E') return false;
-    const re = scriptRe(dirFor(c.side).from);
+    const lang = sideLangCode(c.side);
+    const re = scriptRe(lang);
     if(re === LATIN_RE) return false;
     const total = c.text.replace(/\s/g, '').length || 1;
+    if(lang === 'ja'){
+        // かなを含めば日本語で確定（漢字だけでは中国語認識と区別できない）
+        return countRe(KANA_RE, c.text) >= 2 && countRe(re, c.text) / total > 0.5 && (!c.conf || c.conf >= 0.4);
+    }
+    if(lang === 'zh-TW' || lang === 'zh-CN') return false;   // 漢字は日本語と重なるため必ず突き合わせる
     return countRe(re, c.text) / total > 0.5 && (!c.conf || c.conf >= 0.4);
 }
 function scoreCandidate(c){
     let score = (c.conf && c.conf > 0) ? c.conf : 0.5;
     // 期待される文字体系と食い違う出力（例：日本語認識なのにローマ字ばかり）は大きく減点
-    const re = c.side === 'E' ? LATIN_RE : scriptRe(dirFor(c.side).from);
+    const lang = sideLangCode(c.side);
+    const re = scriptRe(lang);
     if(re !== LATIN_RE){
         const total = c.text.replace(/\s/g, '').length || 1;
         score *= Math.max(0.2, countRe(re, c.text) / total);
+    }
+    if(lang === 'ja'){
+        // かながあれば日本語の可能性大。漢字だけの日本語認識結果は中国語発話の誤認の可能性が高い
+        score *= countRe(KANA_RE, c.text) >= 1 ? 1.25 : 0.6;
     }
     // 誤言語の認識は断片的になりがちなので、長さをわずかに加点
     score += Math.min(c.text.length, 30) / 300;
@@ -1343,17 +1366,18 @@ function resolveUtterance(){
 function finishUtterance(w){
     if(utterWindow){ clearTimeout(utterWindow.timer); utterWindow = null; }
     lastResolveAt = Date.now();
-    dualInterims.A = ''; dualInterims.B = ''; dualInterims.E = '';
+    resetInterims();
     liveView = null;
     if(ttsMuting || !w || !w.text) return;
-    if(w.side === 'E'){
-        // 英語を検出：相手言語を英語にロックし、発話は日本語へ
-        setPartnerLang('en');
+    if(isExtra(w.side)){
+        // 拡張言語（英語・台湾華語など）を検出：相手言語をロックし、発話は日本語へ
+        const code = extraLang(w.side);
+        setPartnerLang(code);
         clearTimeout(interimTimer);
         setPane('src', w.text, false);
         setPane('tgt', '', true);
-        lastPair.srcLang = 'en'; lastPair.tgtLang = settings.langA;
-        runTranslate(w.text, 'en', settings.langA, 'E', true);
+        lastPair.srcLang = code; lastPair.tgtLang = settings.langA;
+        runTranslate(w.text, code, settings.langA, w.side, true);
     }else{
         const actual = handleUtterance(w.text, w.side, true);
         if(actual === 'B') setPartnerLang(settings.langB);
