@@ -940,8 +940,15 @@ document.addEventListener('visibilitychange', () => {
 // 一度マイクが許可されたら音声ストリームを保持し続け、
 // 認識の再開やページ操作のたびに許可確認が出ないようにする
 let micStream = null;
+let micHoldDisabled = false;   // ウォッチドッグが競合を検出したら以後は保持しない
+// 保持が必要なのは、許可が記憶されない開き方（file:// や HTTP）のときだけ。
+// HTTPS ではブラウザが許可を記憶するうえ、保持すると一部のスマホで
+// 音声認識側がマイクを取得できなくなるため、保持しない。
+function needsMicHold(){
+    return location.protocol !== 'https:' && location.hostname !== 'localhost';
+}
 async function ensureMicStream(){
-    if(!settings.keepMic) return true;
+    if(!settings.keepMic || micHoldDisabled || !needsMicHold()) return true;
     if(micStream && micStream.active) return true;
     if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return true;
     try{
@@ -957,6 +964,40 @@ async function ensureMicStream(){
         return !(e && (e.name === 'NotAllowedError' || e.name === 'PermissionDeniedError'));
     }
 }
+// 聞き取り開始後、マイクから音声イベント（audiostart 等）が一定時間来なければ
+// 「保持解除→再接続」→「交互モードへ」→「案内して停止」の順に自動復旧する
+let audioAlive = false;
+let watchdogTimer = null;
+function noteAudioAlive(){ audioAlive = true; }
+function armMicWatchdog(){
+    clearTimeout(watchdogTimer);
+    audioAlive = false;
+    watchdogTimer = setTimeout(micWatchdogFire, 6000);
+}
+function clearMicWatchdog(){ clearTimeout(watchdogTimer); watchdogTimer = null; }
+function micWatchdogFire(){
+    if(!wantListening || audioAlive) return;
+    if(micStream){
+        micHoldDisabled = true;
+        releaseMicStream();
+        toast('マイクを再調整しています…');
+        if(dualMode){ stopDual(); startDual(); }
+        else if(activeSide){ startRecognition(activeSide); }
+    }else if(dualMode){
+        toast('同時判別で音声が取得できないため、交互モードに切り替えます');
+        dualFailed();
+        armMicWatchdog();
+    }else{
+        stopAll();
+        setStatus('マイク不調', 'err');
+        notice('<strong>マイクから音声を取得できません。</strong><br>'
+            + '・他のアプリ（通話・カメラ・録音など）がマイクを使用していないか確認してください<br>'
+            + '・ブラウザのサイト設定でマイクが「許可」になっているか確認してください<br>'
+            + '・ページを再読み込みしてから、もう一度「開始」を押してください');
+        toast('マイクから音声を取得できませんでした', true);
+    }
+}
+
 function releaseMicStream(){
     if(micStream){
         try{ micStream.getTracks().forEach(t => t.stop()); }catch(e){}
@@ -994,8 +1035,10 @@ function buildRecognition(side){
     rec.maxAlternatives = 1;
 
     rec.onstart = () => { setStatus('認識中', 'on'); };
+    rec.onaudiostart = rec.onsoundstart = rec.onspeechstart = noteAudioAlive;
 
     rec.onresult = ev => {
+        noteAudioAlive();
         if(ttsMuting) return;               // 読み上げ中はスピーカーの音を拾わない
         let interim = '', finalText = '';
         for(let i = ev.resultIndex; i < ev.results.length; i++){
@@ -1036,6 +1079,10 @@ function buildRecognition(side){
     rec.onerror = ev => {
         const err = ev.error;
         if(err === 'no-speech' || err === 'aborted') return;   // 無音・停止は無視して再起動へ
+        if(err === 'audio-capture'){
+            clearMicWatchdog(); audioAlive = false; micWatchdogFire();   // マイク取得失敗 → 即復旧処理
+            return;
+        }
         if(err === 'not-allowed' || err === 'service-not-allowed'){
             wantListening = false;
             recFatalError = true;
@@ -1084,6 +1131,7 @@ function startRecognition(side, clearPanes){
         setPane('tgt', '', false);
     }
     recognition = buildRecognition(side);
+    armMicWatchdog();
     try{ startRec(recognition); }
     catch(e){ toast('音声認識を開始できませんでした：' + e.message, true); wantListening = false; }
     updateMicUI();
@@ -1099,6 +1147,7 @@ function stopRecognition(silent){
     if(!silent){
         activeSide = null;
         ttsMuting = false;
+        clearMicWatchdog();
         releaseWakeLock();
         setStatus('待機中', '');
         renderLangUI();
@@ -1195,7 +1244,9 @@ function makeDualRec(side){
     rec.interimResults = true;
     rec.maxAlternatives = 1;
 
+    rec.onaudiostart = rec.onsoundstart = rec.onspeechstart = noteAudioAlive;
     rec.onresult = ev => {
+        noteAudioAlive();
         if(ttsMuting) return;
         let interim = '', finalText = '', conf = 0;
         for(let i = ev.resultIndex; i < ev.results.length; i++){
@@ -1209,6 +1260,10 @@ function makeDualRec(side){
     rec.onerror = ev => {
         const err = ev.error;
         if(err === 'no-speech' || err === 'aborted') return;
+        if(err === 'audio-capture'){
+            clearMicWatchdog(); audioAlive = false; micWatchdogFire();
+            return;
+        }
         if(err === 'not-allowed' || err === 'service-not-allowed'){
             recFatalError = true;
             stopAll();
@@ -1252,6 +1307,7 @@ function startDual(){
         dualFailed();
         return;
     }
+    armMicWatchdog();
     setStatus('認識中', 'on');
     renderLangUI();
     updateMicUI();
@@ -1280,6 +1336,7 @@ function dualFailed(){
 }
 function stopAll(){
     autoMode = false;
+    clearMicWatchdog();
     stopDual();
     stopRecognition();
     updateMicUI();
