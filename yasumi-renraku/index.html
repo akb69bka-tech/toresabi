@@ -247,10 +247,10 @@ var BOOT = <?!= boot ?>;
 
   /** 出勤から退勤までの、いまどこかの図 */
   function flow(st) {
-    var all = ['出勤', '休憩入り', '休憩おわり', '退勤'], did = { '': 0, '出勤中': 1, '休憩中': 2, '出勤中（休憩ずみ）': 3, '退勤': 4 }[st || ''], nx = B.next[st || ''];
+    var all = ['出勤', '休憩入り', '休憩戻り', '退勤'], did = { '': 0, '出勤中': 1, '休憩中': 2, '出勤中（休憩ずみ）': 3, '退勤': 4 }[st || ''], nx = B.next[st || ''];
     return '<ol class="flow">' + all.map(function (k, i) { return '<li class="' + (i < did ? 'did' : nx[0] === k ? 'nx' : '') + '">' + (i < did ? '✓ ' : '') + k + '</li>'; }).join('') + '</ol>';
   }
-  var P3 = ['名前', '体調', '出勤・退勤'];
+  var P3 = ['名前', '体調', '出勤・退勤'], P2 = ['名前', '出勤・退勤'];
   var TICK = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" fill="#17703a"/><path d="M27 52l16 16 31-35" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   function mode() { return MODE || B.settings.mode; }
   var VIEW = {
@@ -268,13 +268,13 @@ var BOOT = <?!= boot ?>;
       return shell(2, '<h1>' + esc(S.emp.name) + 'さん、いまの体調は？</h1><div class="types">' + B.healths.map(function (x) { return '<button data-a="health" data-id="' + esc(x.id) + '" ' + bg(x.color) + '>' + esc(x.name) + '</button>'; }).join('') + '</div>', back('home'), P3);
     },
     punch: function () {
-      var st = B.states[S.emp.id] || '', ok = B.next[st], C = { '出勤': '緑', '休憩入り': '青', '休憩おわり': '青', '退勤': '紫' };
-      return shell(3, '<h1>' + esc(S.emp.name) + 'さん</h1><div class="now"><span>いま：' + (st || 'まだ出勤していません') + '</span>' + (S.health ? '<span class="chip" ' + bg(S.health.color) + '>体調 ' + esc(S.health.name) + '</span>' : '') + '</div>' +
+      var st = B.states[S.emp.id] || '', ok = B.next[st], C = { '出勤': '緑', '休憩入り': '青', '休憩戻り': '青', '退勤': '紫' };
+      return shell(S.health ? 3 : 2, '<h1>' + esc(S.emp.name) + 'さん</h1><div class="now"><span>いま：' + (st || 'まだ出勤していません') + '</span>' + (S.health ? '<span class="chip" ' + bg(S.health.color) + '>体調 ' + esc(S.health.name) + '</span>' : '') + '</div>' +
         flow(st) + (ok.length ? '<div class="types' + (ok.length === 1 ? ' one' : '') + '">' + ok.map(function (k) { return '<button data-a="punch" data-k="' + k + '" ' + bg(C[k]) + '>' + k + '</button>'; }).join('') + '</div>'
-          : '<p class="empty">きょうは もう退勤しています。おつかれさまでした。<br>直したいときは、管理者に知らせてください。</p>'), back(S.health ? 'toHealth' : 'home'), P3);
+          : '<p class="empty">きょうは もう退勤しています。おつかれさまでした。<br>直したいときは、管理者に知らせてください。</p>'), back(S.health ? 'toHealth' : 'home'), S.health ? P3 : P2);
     },
     punched: function () {
-      var word = { '出勤': '出勤しました', '休憩入り': '休憩に入りました', '休憩おわり': '休憩がおわりました', '退勤': 'おつかれさまでした' }[S.kind];
+      var word = { '出勤': '出勤しました', '休憩入り': '休憩に入りました', '休憩戻り': '休憩から戻りました', '退勤': 'おつかれさまでした' }[S.kind];
       return shell(0, '<div class="done">' + (S.undone ? '<h1>とりけしました</h1>' : TICK + '<h1>' + word + '</h1><p>' + esc(S.emp.name) + 'さん　<b style="font-size:44px">' + esc(S.res.time) + '</b>　' + S.kind + (S.res.work ? '<br>きょう働いた時間　' + esc(S.res.work) : '') + '</p>' + flow(S.res.state) +
         (B.next[S.res.state].length === 1 ? '<p>次は「' + B.next[S.res.state][0] + '」です。そのときに また名前を押してください</p>' : '') +
         (S.res.bad ? '<p class="warn">無理をしないで、近くの人にも伝えてください。</p>' : '') +
@@ -452,7 +452,7 @@ var BOOT = <?!= boot ?>;
     $('dlg').innerHTML = '<form data-f="punch" data-emp="' + esc(x.empId) + '"><h2>' + esc(x.emp) + '　' + jp(S.date) + '</h2>' + (x.list.length ? '<ul class="list">' + x.list.map(function (p) {
       return '<li><span>' + esc(p.time + '　' + p.kind) + (p.health ? '<small>' + esc(p.health) + '</small>' : '') + '</span><button type="button" class="del" data-a="drop" data-no="' + esc(p.no) + '">とりけす</button></li>';
     }).join('') + '</ul>' : '<p>この日の記録は ありません。</p>') + '<h2>足す</h2><div class="grid" style="grid-template-columns:1fr 1fr">' +
-      field('p_kind', '区分', '<select id="p_kind">' + ['出勤', '休憩入り', '休憩おわり', '退勤'].map(function (k) { return '<option>' + k + '</option>'; }).join('') + '</select>') + field('p_time', '時刻', '<input type="time" id="p_time" required>') +
+      field('p_kind', '区分', '<select id="p_kind">' + ['出勤', '休憩入り', '休憩戻り', '退勤'].map(function (k) { return '<option>' + k + '</option>'; }).join('') + '</select>') + field('p_time', '時刻', '<input type="time" id="p_time" required>') +
       '</div><div class="row"><button class="main">足す</button><button type="button" data-a="close">とじる</button></div></form>';
     $('dlg').showModal();
   }

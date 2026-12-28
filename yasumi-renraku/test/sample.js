@@ -13,10 +13,9 @@ function seed(gas, app) {
   for (let d = -5; d < 0; d++) {
     if (new Date(t0 + d * 864e5 + 9 * 3600e3).getUTCDay() === 0) continue;
     [0, 1, 2, 3, 4, 5].filter(i => (i + d + 9) % 4).forEach(i => {
-      const at = (min, kind, h) => { gas.ctl.now = () => new Date(t0 + d * 864e5 + min * 60000); app.api('punch', key, { emp: b.employees[i].id, kind, health: b.healths[h].id }); };
-      const tired = (i * 3 - d) % 5 === 1 ? 1 : 0;
-      at(475 + i * 2, '出勤', i === 3 && d === -2 ? 3 : 0); at(720, '休憩入り', tired); at(780, '休憩おわり', tired);
-      if (!(i === 2 && d === -1)) at(1020 + (i * 7 - d) % 25, '退勤', tired ? 2 : 0); // 1 人だけ押し忘れの例
+      const at = (min, kind, h) => { gas.ctl.now = () => new Date(t0 + d * 864e5 + min * 60000); app.api('punch', key, { emp: b.employees[i].id, kind, health: h === undefined ? '' : b.healths[h].id }); };
+      at(475 + i * 2, '出勤', i === 3 && d === -2 ? 3 : (i * 3 - d) % 5 === 1 ? 1 : 0); at(720, '休憩入り'); at(780, '休憩戻り');
+      if (!(i === 2 && d === -1)) at(1020 + (i * 7 - d) % 25, '退勤'); // 1 人だけ押し忘れの例
     });
   }
   gas.ctl.now = real;

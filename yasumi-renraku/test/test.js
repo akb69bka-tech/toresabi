@@ -169,7 +169,7 @@ const T = {
   '出勤→休憩→退勤が記録され、働いた時間が出る'() {
     const x = start(); x.line(); const e = x.emp[0].id, H = x.ok('boot').healths, at = t => x.setNow('2026-12-28T' + t + ':20+09:00'), p = (k, h = 0) => x.ok('punch', { emp: e, kind: k, health: H[h].id });
     assert.deepStrictEqual(H.map(h => h.name), ['普通', 'ちょっと疲労', '疲労', '不調']);
-    at('08:03'); assert.strictEqual(p('出勤').state, '出勤中'); at('12:00'); p('休憩入り', 1); assert.strictEqual(x.ok('boot').states[e], '休憩中'); at('13:00'); p('休憩おわり'); at('17:10');
+    at('08:03'); assert.strictEqual(p('出勤').state, '出勤中'); at('12:00'); p('休憩入り', 1); assert.strictEqual(x.ok('boot').states[e], '休憩中'); at('13:00'); p('休憩戻り'); at('17:10');
     const r = p('退勤'); assert.strictEqual(r.work, '8:07'); assert.strictEqual(r.state, '退勤');
     assert.deepStrictEqual(x.gas.sheets['勤怠'].data[1].slice(2, 9), ['山田 花子', '2026/12/28', '月', '8:03', '出勤', '普通', '有効']);
     assert.deepStrictEqual(x.gas.sheets['勤怠日別'].data[1], ['2026/12/28', '月', '山田 花子', '8:03', '17:10', '60', '8:07', '487', '普通→ちょっと疲労→普通', '', e]); assert.strictEqual(x.gas.sheets['勤怠日別'].data.length, 2);
@@ -178,7 +178,7 @@ const T = {
   },
   '順番ちがい・二度押し・体調なしを防ぎ、直前だけ取り消せる'() {
     const x = start(), e = x.emp[0].id, h = x.ok('boot').healths[0].id;
-    for (const k of ['退勤', '休憩入り', '休憩おわり', 'x', undefined]) assert(!x.raw('punch', { emp: e, kind: k, health: h }).ok);
+    for (const k of ['退勤', '休憩入り', '休憩戻り', 'x', undefined]) assert(!x.raw('punch', { emp: e, kind: k, health: h }).ok);
     assert(!x.raw('punch', { emp: e, kind: '出勤' }).ok); const a = x.ok('punch', { emp: e, kind: '出勤', health: h }), b = x.ok('punch', { emp: e, kind: '出勤', health: h });
     assert.strictEqual(a.no, b.no); assert.strictEqual(x.gas.sheets['勤怠'].data.length, 2);
     assert(!x.raw('undo', { emp: e, no: 'x' }).ok); assert(!x.raw('undo', { emp: x.emp[1].id, no: a.no }).ok);
@@ -186,7 +186,7 @@ const T = {
     x.adm('saveSettings', { ask: '出勤のときだけ' }); assert(!x.raw('punch', { emp: e, kind: '出勤' }).ok); x.ok('punch', { emp: e, kind: '出勤', health: h }); assert(x.raw('punch', { emp: e, kind: '休憩入り' }).ok);
   },
   '順番どおりなら、次の1つしか押せない。自由なら休憩なしで退勤できる'() {
-    const x = start(), e = x.emp[0].id, h = x.ok('boot').healths[0].id, all = ['出勤', '休憩入り', '休憩おわり', '退勤']; let m = 0;
+    const x = start(), e = x.emp[0].id, h = x.ok('boot').healths[0].id, all = ['出勤', '休憩入り', '休憩戻り', '退勤']; let m = 0;
     for (const k of all) {
       x.setNow(new Date(Date.parse('2026-12-28T08:00:00+09:00') + m++ * 3600e3).toISOString());
       const b = x.ok('boot'); assert.deepStrictEqual(b.next[b.states[e] || ''], [k]);
@@ -196,11 +196,18 @@ const T = {
     const b = x.ok('boot'); assert.deepStrictEqual(b.next[b.states[e]], []); assert.strictEqual(x.gas.sheets['勤怠日別'].data[1][6], '2:00');
     const f = x.emp[1].id; x.adm('saveSettings', { order: '自由' }); x.ok('punch', { emp: f, kind: '出勤', health: h }); x.setNow('2026-12-28T15:00:00+09:00'); assert.strictEqual(x.ok('punch', { emp: f, kind: '退勤', health: h }).work, '4:00');
   },
+  '体調を聞くのは出勤のときだけ。前の呼び名「休憩おわり」の行も読める'() {
+    const x = start(), e = x.emp[0].id, b = x.ok('boot'); assert.strictEqual(b.settings.ask, '出勤のときだけ'); assert(!x.raw('punch', { emp: e, kind: '出勤' }).ok);
+    x.setNow('2026-12-28T08:00:00+09:00'); x.ok('punch', { emp: e, kind: '出勤', health: b.healths[1].id });
+    x.setNow('2026-12-28T12:00:00+09:00'); x.ok('punch', { emp: e, kind: '休憩入り' }); x.setNow('2026-12-28T13:00:00+09:00'); x.ok('punch', { emp: e, kind: '休憩戻り' });
+    x.gas.sheets['勤怠'].data[3][6] = '休憩おわり'; x.setNow('2026-12-28T17:00:00+09:00'); assert.strictEqual(x.ok('punch', { emp: e, kind: '退勤' }).work, '8:00');
+    assert.strictEqual(x.gas.sheets['勤怠日別'].data[1][8], 'ちょっと疲労');
+  },
   '不調は LINE に知らせる（同じ日に何度も送らない）'() {
     const x = start(); x.line(); const e = x.emp[0].id, h = x.ok('boot').healths[3].id;
     const r = x.ok('punch', { emp: e, kind: '出勤', health: h }); assert(r.bad); assert.strictEqual(r.line, '送信済み'); assert(/【体調】山田 花子さん\n10:00 出勤\n体調：不調/.test(x.gas.sent[0].body.messages[0].text)); assert.strictEqual(x.gas.sheets['勤怠'].data[1][9], '送信済み');
     x.ok('punch', { emp: e, kind: '休憩入り', health: h }); assert.strictEqual(x.gas.sent.length, 1);
-    x.adm('saveSettings', { punch: 'する' }); x.ok('punch', { emp: e, kind: '休憩おわり', health: x.ok('boot').healths[0].id }); assert.strictEqual(x.gas.sent.length, 2);
+    x.adm('saveSettings', { punch: 'する' }); x.ok('punch', { emp: e, kind: '休憩戻り', health: x.ok('boot').healths[0].id }); assert.strictEqual(x.gas.sent.length, 2);
     x.adm('saveHealth', { name: '頭が痛い', color: '赤', tell: true }); assert.strictEqual(x.ok('boot').healths.length, 5);
   },
   '押し忘れを管理者が直せて、まとめも作り直せる'() {

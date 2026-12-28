@@ -44,7 +44,7 @@ var DAY = {
   name: '勤怠日別', header: ['日付', '曜日', '名前', '出勤', '退勤', '休憩（分）', '働いた時間', '働いた分', '体調', 'メモ', '従業員ID'],
   date: 0, empId: 10
 };
-var IN = '出勤', REST = '休憩入り', BACK = '休憩おわり', OUT = '退勤';
+var IN = '出勤', REST = '休憩入り', BACK = '休憩戻り', OUT = '退勤';
 var RESTED = '出勤中（休憩ずみ）';
 /** いまの状態のときに押せるもの。STRICT は 1 日 1 回ずつ順番どおり、FREE は休憩なし・2 回目の休憩・出勤し直しもできる */
 var STRICT = { '': [IN], '出勤中': [REST], '休憩中': [BACK], '出勤中（休憩ずみ）': [OUT], '退勤': [] };
@@ -75,8 +75,8 @@ var DEFAULT_HEALTH = [['普通', '緑', NO], ['ちょっと疲労', '黄', NO], 
 var SETTINGS = [
   { key: 'farm', label: '農園名', def: 'ひらくファーム', note: '画面の上と LINE の文に出ます' },
   { key: 'mode', label: 'はじめに出す画面', def: '出勤・退勤', choices: ['出勤・退勤', '休み・予定'], note: '名前の画面の上のボタンで、いつでも切りかえられます' },
-  { key: 'order', label: '出勤から退勤までの順番', def: '順番どおり', choices: ['順番どおり', '自由'], note: '「順番どおり」は 出勤→休憩入り→休憩おわり→退勤 の順に 1 つずつ出ます。「自由」は 休憩なしの退勤や 2 回目の休憩もできます' },
-  { key: 'ask', label: '体調をたずねるとき', def: '毎回', choices: ['毎回', '出勤のときだけ'], note: '「出勤のときだけ」なら、休憩と退勤は 1 回少なく押せます' },
+  { key: 'order', label: '出勤から退勤までの順番', def: '順番どおり', choices: ['順番どおり', '自由'], note: '「順番どおり」は 出勤→休憩入り→休憩戻り→退勤 の順に 1 つずつ出ます。「自由」は 休憩なしの退勤や 2 回目の休憩もできます' },
+  { key: 'ask', label: '体調をたずねるとき', def: '出勤のときだけ', choices: ['出勤のときだけ', '毎回'], note: '「毎回」にすると、休憩と退勤のときも聞きます' },
   { key: 'lead', label: '受付のしめきり（何日前まで）', def: 0, min: 0, max: 60, note: '0 なら当日も受け付けます。3 なら 3 日前まで' },
   { key: 'months', label: '何か月先まで選べるか', def: 3, min: 1, max: 12, note: '' },
   { key: 'first', label: '選べる一番早い時刻', def: '5:00', time: true, note: '' },
@@ -317,7 +317,8 @@ var TAIL = 400;
 function punches_(filter, tail) {
   return rows_(PUNCH, tail).map(function (r) {
     return {
-      row: r.row, no: r.v[PUNCH.no], emp: r.v[PUNCH.emp], date: normDate_(r.v[PUNCH.date]), time: normTime_(r.v[PUNCH.time]), kind: r.v[PUNCH.kind].trim(),
+      row: r.row, no: r.v[PUNCH.no], emp: r.v[PUNCH.emp], date: normDate_(r.v[PUNCH.date]), time: normTime_(r.v[PUNCH.time]), kind: r.v[PUNCH.kind].trim().replace('休憩おわり', BACK), // 前の呼び名で残っている行も読む
+     
       health: r.v[PUNCH.health], healthId: r.v[PUNCH.healthId], state: r.v[PUNCH.state].trim(), empId: r.v[PUNCH.empId], line: r.v[PUNCH.line]
     };
   }).filter(function (p) { return p.date && p.time && p.state === ACTIVE && filter(p); })
@@ -1115,10 +1116,10 @@ var INDEX_HTML = [
   "",
   "  /** 出勤から退勤までの、いまどこかの図 */",
   "  function flow(st) {",
-  "    var all = ['出勤', '休憩入り', '休憩おわり', '退勤'], did = { '': 0, '出勤中': 1, '休憩中': 2, '出勤中（休憩ずみ）': 3, '退勤': 4 }[st || ''], nx = B.next[st || ''];",
+  "    var all = ['出勤', '休憩入り', '休憩戻り', '退勤'], did = { '': 0, '出勤中': 1, '休憩中': 2, '出勤中（休憩ずみ）': 3, '退勤': 4 }[st || ''], nx = B.next[st || ''];",
   "    return '<ol class=\"flow\">' + all.map(function (k, i) { return '<li class=\"' + (i < did ? 'did' : nx[0] === k ? 'nx' : '') + '\">' + (i < did ? '✓ ' : '') + k + '</li>'; }).join('') + '</ol>';",
   "  }",
-  "  var P3 = ['名前', '体調', '出勤・退勤'];",
+  "  var P3 = ['名前', '体調', '出勤・退勤'], P2 = ['名前', '出勤・退勤'];",
   "  var TICK = '<svg viewBox=\"0 0 100 100\" aria-hidden=\"true\"><circle cx=\"50\" cy=\"50\" r=\"48\" fill=\"#17703a\"/><path d=\"M27 52l16 16 31-35\" fill=\"none\" stroke=\"#fff\" stroke-width=\"10\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>';",
   "  function mode() { return MODE || B.settings.mode; }",
   "  var VIEW = {",
@@ -1136,13 +1137,13 @@ var INDEX_HTML = [
   "      return shell(2, '<h1>' + esc(S.emp.name) + 'さん、いまの体調は？</h1><div class=\"types\">' + B.healths.map(function (x) { return '<button data-a=\"health\" data-id=\"' + esc(x.id) + '\" ' + bg(x.color) + '>' + esc(x.name) + '</button>'; }).join('') + '</div>', back('home'), P3);",
   "    },",
   "    punch: function () {",
-  "      var st = B.states[S.emp.id] || '', ok = B.next[st], C = { '出勤': '緑', '休憩入り': '青', '休憩おわり': '青', '退勤': '紫' };",
-  "      return shell(3, '<h1>' + esc(S.emp.name) + 'さん</h1><div class=\"now\"><span>いま：' + (st || 'まだ出勤していません') + '</span>' + (S.health ? '<span class=\"chip\" ' + bg(S.health.color) + '>体調 ' + esc(S.health.name) + '</span>' : '') + '</div>' +",
+  "      var st = B.states[S.emp.id] || '', ok = B.next[st], C = { '出勤': '緑', '休憩入り': '青', '休憩戻り': '青', '退勤': '紫' };",
+  "      return shell(S.health ? 3 : 2, '<h1>' + esc(S.emp.name) + 'さん</h1><div class=\"now\"><span>いま：' + (st || 'まだ出勤していません') + '</span>' + (S.health ? '<span class=\"chip\" ' + bg(S.health.color) + '>体調 ' + esc(S.health.name) + '</span>' : '') + '</div>' +",
   "        flow(st) + (ok.length ? '<div class=\"types' + (ok.length === 1 ? ' one' : '') + '\">' + ok.map(function (k) { return '<button data-a=\"punch\" data-k=\"' + k + '\" ' + bg(C[k]) + '>' + k + '</button>'; }).join('') + '</div>'",
-  "          : '<p class=\"empty\">きょうは もう退勤しています。おつかれさまでした。<br>直したいときは、管理者に知らせてください。</p>'), back(S.health ? 'toHealth' : 'home'), P3);",
+  "          : '<p class=\"empty\">きょうは もう退勤しています。おつかれさまでした。<br>直したいときは、管理者に知らせてください。</p>'), back(S.health ? 'toHealth' : 'home'), S.health ? P3 : P2);",
   "    },",
   "    punched: function () {",
-  "      var word = { '出勤': '出勤しました', '休憩入り': '休憩に入りました', '休憩おわり': '休憩がおわりました', '退勤': 'おつかれさまでした' }[S.kind];",
+  "      var word = { '出勤': '出勤しました', '休憩入り': '休憩に入りました', '休憩戻り': '休憩から戻りました', '退勤': 'おつかれさまでした' }[S.kind];",
   "      return shell(0, '<div class=\"done\">' + (S.undone ? '<h1>とりけしました</h1>' : TICK + '<h1>' + word + '</h1><p>' + esc(S.emp.name) + 'さん　<b style=\"font-size:44px\">' + esc(S.res.time) + '</b>　' + S.kind + (S.res.work ? '<br>きょう働いた時間　' + esc(S.res.work) : '') + '</p>' + flow(S.res.state) +",
   "        (B.next[S.res.state].length === 1 ? '<p>次は「' + B.next[S.res.state][0] + '」です。そのときに また名前を押してください</p>' : '') +",
   "        (S.res.bad ? '<p class=\"warn\">無理をしないで、近くの人にも伝えてください。</p>' : '') +",
@@ -1320,7 +1321,7 @@ var INDEX_HTML = [
   "    $('dlg').innerHTML = '<form data-f=\"punch\" data-emp=\"' + esc(x.empId) + '\"><h2>' + esc(x.emp) + '　' + jp(S.date) + '</h2>' + (x.list.length ? '<ul class=\"list\">' + x.list.map(function (p) {",
   "      return '<li><span>' + esc(p.time + '　' + p.kind) + (p.health ? '<small>' + esc(p.health) + '</small>' : '') + '</span><button type=\"button\" class=\"del\" data-a=\"drop\" data-no=\"' + esc(p.no) + '\">とりけす</button></li>';",
   "    }).join('') + '</ul>' : '<p>この日の記録は ありません。</p>') + '<h2>足す</h2><div class=\"grid\" style=\"grid-template-columns:1fr 1fr\">' +",
-  "      field('p_kind', '区分', '<select id=\"p_kind\">' + ['出勤', '休憩入り', '休憩おわり', '退勤'].map(function (k) { return '<option>' + k + '</option>'; }).join('') + '</select>') + field('p_time', '時刻', '<input type=\"time\" id=\"p_time\" required>') +",
+  "      field('p_kind', '区分', '<select id=\"p_kind\">' + ['出勤', '休憩入り', '休憩戻り', '退勤'].map(function (k) { return '<option>' + k + '</option>'; }).join('') + '</select>') + field('p_time', '時刻', '<input type=\"time\" id=\"p_time\" required>') +",
   "      '</div><div class=\"row\"><button class=\"main\">足す</button><button type=\"button\" data-a=\"close\">とじる</button></div></form>';",
   "    $('dlg').showModal();",
   "  }",

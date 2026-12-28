@@ -44,7 +44,7 @@ var DAY = {
   name: '勤怠日別', header: ['日付', '曜日', '名前', '出勤', '退勤', '休憩（分）', '働いた時間', '働いた分', '体調', 'メモ', '従業員ID'],
   date: 0, empId: 10
 };
-var IN = '出勤', REST = '休憩入り', BACK = '休憩おわり', OUT = '退勤';
+var IN = '出勤', REST = '休憩入り', BACK = '休憩戻り', OUT = '退勤';
 var RESTED = '出勤中（休憩ずみ）';
 /** いまの状態のときに押せるもの。STRICT は 1 日 1 回ずつ順番どおり、FREE は休憩なし・2 回目の休憩・出勤し直しもできる */
 var STRICT = { '': [IN], '出勤中': [REST], '休憩中': [BACK], '出勤中（休憩ずみ）': [OUT], '退勤': [] };
@@ -75,8 +75,8 @@ var DEFAULT_HEALTH = [['普通', '緑', NO], ['ちょっと疲労', '黄', NO], 
 var SETTINGS = [
   { key: 'farm', label: '農園名', def: 'ひらくファーム', note: '画面の上と LINE の文に出ます' },
   { key: 'mode', label: 'はじめに出す画面', def: '出勤・退勤', choices: ['出勤・退勤', '休み・予定'], note: '名前の画面の上のボタンで、いつでも切りかえられます' },
-  { key: 'order', label: '出勤から退勤までの順番', def: '順番どおり', choices: ['順番どおり', '自由'], note: '「順番どおり」は 出勤→休憩入り→休憩おわり→退勤 の順に 1 つずつ出ます。「自由」は 休憩なしの退勤や 2 回目の休憩もできます' },
-  { key: 'ask', label: '体調をたずねるとき', def: '毎回', choices: ['毎回', '出勤のときだけ'], note: '「出勤のときだけ」なら、休憩と退勤は 1 回少なく押せます' },
+  { key: 'order', label: '出勤から退勤までの順番', def: '順番どおり', choices: ['順番どおり', '自由'], note: '「順番どおり」は 出勤→休憩入り→休憩戻り→退勤 の順に 1 つずつ出ます。「自由」は 休憩なしの退勤や 2 回目の休憩もできます' },
+  { key: 'ask', label: '体調をたずねるとき', def: '出勤のときだけ', choices: ['出勤のときだけ', '毎回'], note: '「毎回」にすると、休憩と退勤のときも聞きます' },
   { key: 'lead', label: '受付のしめきり（何日前まで）', def: 0, min: 0, max: 60, note: '0 なら当日も受け付けます。3 なら 3 日前まで' },
   { key: 'months', label: '何か月先まで選べるか', def: 3, min: 1, max: 12, note: '' },
   { key: 'first', label: '選べる一番早い時刻', def: '5:00', time: true, note: '' },
@@ -317,7 +317,8 @@ var TAIL = 400;
 function punches_(filter, tail) {
   return rows_(PUNCH, tail).map(function (r) {
     return {
-      row: r.row, no: r.v[PUNCH.no], emp: r.v[PUNCH.emp], date: normDate_(r.v[PUNCH.date]), time: normTime_(r.v[PUNCH.time]), kind: r.v[PUNCH.kind].trim(),
+      row: r.row, no: r.v[PUNCH.no], emp: r.v[PUNCH.emp], date: normDate_(r.v[PUNCH.date]), time: normTime_(r.v[PUNCH.time]), kind: r.v[PUNCH.kind].trim().replace('休憩おわり', BACK), // 前の呼び名で残っている行も読む
+     
       health: r.v[PUNCH.health], healthId: r.v[PUNCH.healthId], state: r.v[PUNCH.state].trim(), empId: r.v[PUNCH.empId], line: r.v[PUNCH.line]
     };
   }).filter(function (p) { return p.date && p.time && p.state === ACTIVE && filter(p); })
