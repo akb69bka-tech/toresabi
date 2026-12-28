@@ -859,7 +859,7 @@ function menuDays() {
 }
 function menuPin() {
   var ui = SpreadsheetApp.getUi();
-  if (askPin_(ui)) ui.alert('暗証番号を変えました。');
+  if (askPin_(ui)) { CacheService.getScriptCache().remove('ng_pin'); ui.alert('暗証番号を変えました。'); } // 前の版の「30分停止」が残っていても解く
 }
 function askPin_(ui) {
   var r = ui.prompt('設定画面の暗証番号', '4〜8 けたの数字を決めて入れてください（6 けた以上がおすすめ）', ui.ButtonSet.OK_CANCEL);

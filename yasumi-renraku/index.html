@@ -334,7 +334,7 @@ var BOOT = <?!= boot ?>;
     },
     pin: function () {
       var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'けす', '0', '決定'];
-      return shell(0, '<h1 class="mid">' + (B.locked ? 'この端末で はじめて使います。<br>管理者の暗証番号を入れてください' : '管理者の暗証番号を入れてください') + '</h1><div class="dots" id="dots" aria-live="polite">' + '●'.repeat((S.pin || '').length) + '</div>' +
+      return shell(0, '<h1 class="mid">' + (B.locked ? 'この端末で はじめて使います。<br>管理者の暗証番号を入れてください' : '管理者の暗証番号を入れてください') + '</h1><p style="text-align:center;margin:0">新しい版（12月28日-2）</p><div class="dots" id="dots" aria-live="polite">' + '●'.repeat((S.pin || '').length) + '</div>' +
         '<div class="pad">' + keys.map(function (k) { return '<button data-a="key" data-k="' + k + '">' + k + '</button>'; }).join('') + '</div>', B.locked ? '' : back('home'));
     },
     setup: function () {

@@ -859,7 +859,7 @@ function menuDays() {
 }
 function menuPin() {
   var ui = SpreadsheetApp.getUi();
-  if (askPin_(ui)) ui.alert('暗証番号を変えました。');
+  if (askPin_(ui)) { CacheService.getScriptCache().remove('ng_pin'); ui.alert('暗証番号を変えました。'); } // 前の版の「30分停止」が残っていても解く
 }
 function askPin_(ui) {
   var r = ui.prompt('設定画面の暗証番号', '4〜8 けたの数字を決めて入れてください（6 けた以上がおすすめ）', ui.ButtonSet.OK_CANCEL);
@@ -1205,7 +1205,7 @@ var INDEX_HTML = [
   "    },",
   "    pin: function () {",
   "      var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'けす', '0', '決定'];",
-  "      return shell(0, '<h1 class=\"mid\">' + (B.locked ? 'この端末で はじめて使います。<br>管理者の暗証番号を入れてください' : '管理者の暗証番号を入れてください') + '</h1><div class=\"dots\" id=\"dots\" aria-live=\"polite\">' + '●'.repeat((S.pin || '').length) + '</div>' +",
+  "      return shell(0, '<h1 class=\"mid\">' + (B.locked ? 'この端末で はじめて使います。<br>管理者の暗証番号を入れてください' : '管理者の暗証番号を入れてください') + '</h1><p style=\"text-align:center;margin:0\">新しい版（12月28日-2）</p><div class=\"dots\" id=\"dots\" aria-live=\"polite\">' + '●'.repeat((S.pin || '').length) + '</div>' +",
   "        '<div class=\"pad\">' + keys.map(function (k) { return '<button data-a=\"key\" data-k=\"' + k + '\">' + k + '</button>'; }).join('') + '</div>', B.locked ? '' : back('home'));",
   "    },",
   "    setup: function () {",
