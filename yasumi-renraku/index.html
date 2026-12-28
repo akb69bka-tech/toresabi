@@ -247,8 +247,8 @@ var BOOT = <?!= boot ?>;
 
   /** 出勤から退勤までの、いまどこかの図 */
   function flow(st) {
-    var all = ['出勤', '休憩入り', '休憩戻り', '退勤'], did = { '': 0, '出勤中': 1, '休憩中': 2, '出勤中（休憩ずみ）': 3, '退勤': 4 }[st || ''], nx = B.next[st || ''];
-    return '<ol class="flow">' + all.map(function (k, i) { return '<li class="' + (i < did ? 'did' : nx[0] === k ? 'nx' : '') + '">' + (i < did ? '✓ ' : '') + k + '</li>'; }).join('') + '</ol>';
+    var all = ['出勤', '休憩入り', '休憩戻り', '退勤'], did = { '': 0, '出勤中': 1, '休憩中': 2, '出勤中（休憩ずみ）': 3, '退勤': 4, '退勤（休憩なし）': 4 }[st || ''], none = st === '退勤（休憩なし）', nx = B.next[st || ''];
+    return '<ol class="flow">' + all.map(function (k, i) { var ok = i < did && !(none && (i === 1 || i === 2)); return '<li class="' + (ok ? 'did' : nx[0] === k && !none ? 'nx' : '') + '">' + (ok ? '✓ ' : '') + k + '</li>'; }).join('') + '</ol>';
   }
   var P3 = ['名前', '体調', '出勤・退勤'], P2 = ['名前', '出勤・退勤'];
   var TICK = '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" fill="#17703a"/><path d="M27 52l16 16 31-35" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -260,7 +260,7 @@ var BOOT = <?!= boot ?>;
     home: function () {
       var punch = mode() === '出勤・退勤';
       return shell(0, '<div class="modes"><button data-a="mode" data-m="出勤・退勤" class="' + (punch ? 'on' : '') + '">出勤・退勤</button><button data-a="mode" data-m="休み・予定" class="' + (punch ? '' : 'on') + '">休み・予定</button></div><h1>' + (punch ? '出勤・休憩・退勤：' : '休みの連絡：') + 'あなたの名前を 押してください</h1>' + (B.employees.length
-        ? '<div class="names">' + B.employees.map(function (e) { return '<button data-a="name" data-id="' + esc(e.id) + '" ' + pc(e.color) + '>' + esc(e.name) + (punch && B.states[e.id] ? '<small>' + esc(B.states[e.id] === '退勤' ? '退勤ずみ' : B.states[e.id].slice(0, 3) + (B.next[B.states[e.id]].length === 1 ? '・次は ' + B.next[B.states[e.id]][0] : '')) + '</small>' : '') + '</button>'; }).join('') + '</div>'
+        ? '<div class="names">' + B.employees.map(function (e) { return '<button data-a="name" data-id="' + esc(e.id) + '" ' + pc(e.color) + '>' + esc(e.name) + (punch && B.states[e.id] ? '<small>' + esc(B.states[e.id].slice(0, 2) === '退勤' ? '退勤ずみ' : B.states[e.id].slice(0, 3) + (B.next[B.states[e.id]].length === 1 ? '・次は ' + B.next[B.states[e.id]][0] : '')) + '</small>' : '') + '</button>'; }).join('') + '</div>'
         : '<p class="empty">まだ名前がありません。右下の「設定」から従業員を追加してください。</p>'),
       (B.settings.share === 'する' && !punch ? '<button class="back see" data-a="board">みんなの予定を見る</button>' : '<span></span>') + '<button class="small" data-a="pin">設定（管理者）</button>');
     },
@@ -270,13 +270,13 @@ var BOOT = <?!= boot ?>;
     punch: function () {
       var st = B.states[S.emp.id] || '', ok = B.next[st], C = { '出勤': '緑', '休憩入り': '青', '休憩戻り': '青', '退勤': '紫' };
       return shell(S.health ? 3 : 2, '<h1>' + esc(S.emp.name) + 'さん</h1><div class="now"><span>いま：' + (st || 'まだ出勤していません') + '</span>' + (S.health ? '<span class="chip" ' + bg(S.health.color) + '>体調 ' + esc(S.health.name) + '</span>' : '') + '</div>' +
-        flow(st) + (ok.length ? '<div class="types' + (ok.length === 1 ? ' one' : '') + '">' + ok.map(function (k) { return '<button data-a="punch" data-k="' + k + '" ' + bg(C[k]) + '>' + k + '</button>'; }).join('') + '</div>'
+        flow(st) + (ok.length ? '<div class="types' + (ok.length === 1 ? ' one' : '') + '">' + ok.map(function (k) { return '<button data-a="punch" data-k="' + k + '" ' + bg(C[k]) + '>' + (k === '退勤' && st === '出勤中' ? '休憩なしで退勤' : k) + '</button>'; }).join('') + '</div>'
           : '<p class="empty">きょうは もう退勤しています。おつかれさまでした。<br>直したいときは、管理者に知らせてください。</p>'), back(S.health ? 'toHealth' : 'home'), S.health ? P3 : P2);
     },
     punched: function () {
       var word = { '出勤': '出勤しました', '休憩入り': '休憩に入りました', '休憩戻り': '休憩から戻りました', '退勤': 'おつかれさまでした' }[S.kind];
       return shell(0, '<div class="done">' + (S.undone ? '<h1>とりけしました</h1>' : TICK + '<h1>' + word + '</h1><p>' + esc(S.emp.name) + 'さん　<b style="font-size:44px">' + esc(S.res.time) + '</b>　' + S.kind + (S.res.work ? '<br>きょう働いた時間　' + esc(S.res.work) : '') + '</p>' + flow(S.res.state) +
-        (B.next[S.res.state].length === 1 ? '<p>次は「' + B.next[S.res.state][0] + '」です。そのときに また名前を押してください</p>' : '') +
+        (B.next[S.res.state].length && S.kind !== '退勤' ? '<p>次は「' + B.next[S.res.state].join('」か「') + '」です。そのときに また名前を押してください</p>' : '') +
         (S.res.bad ? '<p class="warn">無理をしないで、近くの人にも伝えてください。</p>' : '') +
         (S.res.preview ? '<p class="note"><small>LINEには こう届きます（お試しなので送信はしません）</small>' + esc(S.res.preview) + '</p>' : '')) +
         '<div class="row">' + (S.undone ? '' : '<button data-a="undo">まちがえた（とりけす）</button>') + '<button class="go" style="width:auto" data-a="home">おわる</button></div><p id="count" style="font-size:20px"></p></div>');

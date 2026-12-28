@@ -45,10 +45,10 @@ var DAY = {
   date: 0, empId: 10
 };
 var IN = '出勤', REST = '休憩入り', BACK = '休憩戻り', OUT = '退勤';
-var RESTED = '出勤中（休憩ずみ）';
-/** いまの状態のときに押せるもの。STRICT は 1 日 1 回ずつ順番どおり、FREE は休憩なし・2 回目の休憩・出勤し直しもできる */
-var STRICT = { '': [IN], '出勤中': [REST], '休憩中': [BACK], '出勤中（休憩ずみ）': [OUT], '退勤': [] };
-var FREE = { '': [IN], '出勤中': [REST, OUT], '休憩中': [BACK, OUT], '出勤中（休憩ずみ）': [REST, OUT], '退勤': [IN] };
+var RESTED = '出勤中（休憩ずみ）', NOREST = '退勤（休憩なし）';
+/** いまの状態のときに押せるもの。STRICT は 1 日 1 回ずつ順番どおり（休憩なしの退勤はできる）、FREE は 2 回目の休憩・出勤し直しもできる */
+var STRICT = { '': [IN], '出勤中': [REST, OUT], '休憩中': [BACK], '出勤中（休憩ずみ）': [OUT], '退勤': [], '退勤（休憩なし）': [] };
+var FREE = { '': [IN], '出勤中': [REST, OUT], '休憩中': [BACK, OUT], '出勤中（休憩ずみ）': [REST, OUT], '退勤': [IN], '退勤（休憩なし）': [IN] };
 function next_(s) { return s.order === '自由' ? FREE : STRICT; }
 var CONF = { name: '設定', header: ['項目', '値', '説明'] };
 
@@ -75,7 +75,7 @@ var DEFAULT_HEALTH = [['普通', '緑', NO], ['ちょっと疲労', '黄', NO], 
 var SETTINGS = [
   { key: 'farm', label: '農園名', def: 'ひらくファーム', note: '画面の上と LINE の文に出ます' },
   { key: 'mode', label: 'はじめに出す画面', def: '出勤・退勤', choices: ['出勤・退勤', '休み・予定'], note: '名前の画面の上のボタンで、いつでも切りかえられます' },
-  { key: 'order', label: '出勤から退勤までの順番', def: '順番どおり', choices: ['順番どおり', '自由'], note: '「順番どおり」は 出勤→休憩入り→休憩戻り→退勤 の順に 1 つずつ出ます。「自由」は 休憩なしの退勤や 2 回目の休憩もできます' },
+  { key: 'order', label: '出勤から退勤までの順番', def: '順番どおり', choices: ['順番どおり', '自由'], note: '「順番どおり」は 出勤→休憩入り→休憩戻り→退勤 の順に出ます（休憩なしの退勤もできます）。「自由」は 2 回目の休憩や、退勤したあとの出勤もできます' },
   { key: 'ask', label: '体調をたずねるとき', def: '出勤のときだけ', choices: ['出勤のときだけ', '毎回'], note: '「毎回」にすると、休憩と退勤のときも聞きます' },
   { key: 'lead', label: '受付のしめきり（何日前まで）', def: 0, min: 0, max: 60, note: '0 なら当日も受け付けます。3 なら 3 日前まで' },
   { key: 'months', label: '何か月先まで選べるか', def: 3, min: 1, max: 12, note: '' },
@@ -327,12 +327,12 @@ function punches_(filter, tail) {
 
 /** 1 人 1 日分の打刻（時刻順）→ いまの状態と、働いた分 */
 function calc_(list, isPast) {
-  var o = { state: '', first: '', last: '', rest: 0, work: 0, health: [], memo: '' }, inAt = null, restAt = null, segRest = 0, rested = false;
+  var o = { state: '', first: '', last: '', rest: 0, work: 0, health: [], memo: '' }, inAt = null, restAt = null, segRest = 0, rested = false, anyRest = false;
   list.forEach(function (p) {
     var t = mins_(p.time);
     if (p.health && o.health[o.health.length - 1] !== p.health) o.health.push(p.health);
     if (p.kind === IN && inAt === null) { inAt = t; segRest = 0; rested = false; o.first = o.first || p.time; o.last = ''; }
-    else if (p.kind === REST && inAt !== null && restAt === null) restAt = t;
+    else if (p.kind === REST && inAt !== null && restAt === null) { restAt = t; anyRest = true; }
     else if (p.kind === BACK && restAt !== null) { segRest += t - restAt; restAt = null; rested = true; }
     else if (p.kind === OUT && inAt !== null) {
       if (restAt !== null) { segRest += t - restAt; restAt = null; }
@@ -340,7 +340,7 @@ function calc_(list, isPast) {
     } else o.memo = '順番を確認';
   });
   if (inAt !== null) { o.rest += segRest; o.state = restAt !== null ? '休憩中' : rested ? RESTED : '出勤中'; if (isPast) o.memo = '退勤の押し忘れ'; }
-  else if (o.last) o.state = '退勤';
+  else if (o.last) o.state = anyRest ? '退勤' : NOREST;
   return o;
 }
 function hours_(m) { return Math.floor(m / 60) + ':' + ('0' + m % 60).slice(-2); }
