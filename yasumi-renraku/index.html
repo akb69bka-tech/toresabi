@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>休み連絡ボード</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap">
+<style>
+:root{color-scheme:light;--nasu:#3a2057;--nasu2:#efe9f6;--ink:#1c1424;--sub:#5a5163;--line:#b9aec6;--go:#17703a;--bad:#b3261e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#fff;color:var(--ink);font:700 24px/1.4 "BIZ UDPGothic","BIZ UDGothic","Hiragino Sans","Noto Sans JP",sans-serif;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:3px solid var(--nasu);background:#fff;border-radius:14px;min-height:64px;padding:8px 20px;touch-action:manipulation}
+button:active:not(:disabled){transform:translateY(2px);filter:brightness(.92)}
+button:disabled{opacity:.35;cursor:default}
+:focus-visible{outline:5px solid #f2b500;outline-offset:2px}
+h1{font-size:clamp(28px,4vw,38px);line-height:1.25;margin:0;text-wrap:balance}
+p{margin:0}
+[hidden]{display:none!important}
+#app{min-height:100%;display:grid;grid-template-rows:auto 1fr auto}
+header{background:var(--nasu);color:#fff;padding:12px 24px;display:flex;align-items:center;justify-content:space-between;gap:8px 24px;flex-wrap:wrap}
+header b{font-size:22px}
+.steps{display:flex;list-style:none;margin:0;padding:0;gap:6px;font-size:20px}
+.steps li{padding:4px 14px;border-radius:99px;color:#cbbbdd}
+.steps .on{background:#fff;color:var(--nasu)}
+.steps .past{color:#fff}
+button,h1,.now,p{word-break:auto-phrase}
+.month button,.main,.tabs button{white-space:nowrap}
+main{padding:20px 24px;width:100%;max-width:1240px;margin:0 auto;display:flex;flex-direction:column;gap:18px}
+footer{padding:0 24px 18px;width:100%;max-width:1240px;margin:0 auto;display:flex;justify-content:space-between;align-items:end;gap:16px}
+.back{min-height:72px;font-size:26px;padding-inline:30px}
+.small{font-size:18px;min-height:52px;border-width:2px;color:var(--sub);border-color:var(--line)}
+.names{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:16px}
+.names button{min-height:104px;font-size:32px;background:var(--nasu2)}
+.empty{font-size:24px;color:var(--sub);padding:32px 0}
+/* カレンダー */
+.month{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.month h2{margin:0;font-size:34px;white-space:nowrap}
+.cal{flex:1;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:auto;grid-auto-rows:minmax(74px,1fr);gap:6px}
+.cal i{font-style:normal;text-align:center;font-size:20px}
+.cal .sun{color:var(--bad)}.cal .sat{color:#1d5fa8}
+.cal button{padding:4px;border-width:2px;border-color:var(--line);border-radius:10px;font-size:30px;line-height:1.1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;overflow:hidden}
+.cal button span{font-size:17px;line-height:1.15;overflow-wrap:anywhere}
+.cal button.today{border:5px solid var(--nasu)}
+.cal button.off{background:#eeecf0;border-color:#eeecf0;color:#77707e;opacity:1}
+.cal button[style]{color:#fff;border-color:transparent}
+.cal button.off[style]{opacity:.55}
+/* 連絡の種類 */
+.types{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;flex:1;grid-auto-rows:minmax(96px,190px)}
+.types button{color:#fff;font-size:36px;border-color:transparent}
+.now{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;background:#fff3c4;border-radius:14px;padding:14px 20px;font-size:26px}
+.now button{border-color:var(--bad);color:var(--bad)}
+/* 確認 */
+.card{border:3px solid var(--nasu);border-radius:18px;padding:18px 26px;display:grid;gap:8px;font-size:34px;line-height:1.3}
+.card em{font-style:normal;color:#fff;border-radius:12px;padding:8px 18px;justify-self:start}
+.times{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(380px,100%),1fr));gap:16px}
+.time{background:var(--nasu2);border-radius:16px;padding:12px 16px;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;text-align:center}
+.time small{grid-column:1/-1;font-size:24px}
+.time output{font-size:50px;line-height:1.1;font-variant-numeric:tabular-nums}
+.time button{width:104px;min-height:88px;font-size:24px;padding:4px}
+.go{background:var(--go);border-color:var(--go);color:#fff;font-size:40px;min-height:116px;width:100%}
+.go.red{background:var(--bad);border-color:var(--bad)}
+.done{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:20px;font-size:28px}
+.done svg{width:150px;height:150px}
+.done h1{font-size:44px}
+.done .row{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;margin-top:12px}
+.done .row button{min-height:92px;font-size:28px;padding-inline:32px}
+.warn{background:#fff3c4;border-radius:14px;padding:12px 20px;font-size:24px}
+#msg{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);width:max-content;max-width:calc(100vw - 32px);background:var(--ink);color:#fff;border-radius:16px;padding:18px 28px;font-size:26px;z-index:9;box-shadow:0 6px 30px #0006}
+#wait{position:fixed;inset:0;background:#fffc;display:grid;place-content:center;font-size:38px;z-index:8}
+/* 暗証番号 */
+.pad{display:grid;grid-template-columns:repeat(3,minmax(0,130px));gap:12px;justify-content:center}
+.pad button{min-height:84px;font-size:34px;padding:4px}
+.dots{font-size:44px;height:56px;line-height:56px;letter-spacing:.2em;text-align:center}
+.mid{text-align:center}
+/* 設定画面 */
+.adm{font-size:19px;font-weight:400;gap:22px}
+.adm h2{font-size:26px;margin:0}
+.adm button{min-height:50px;border-width:2px;font-size:18px;padding:6px 16px;border-radius:10px}
+.adm button.main,dialog button.main{background:var(--nasu);color:#fff}
+.tabs{display:flex;flex-wrap:wrap;gap:8px}
+.tabs .on{background:var(--nasu);color:#fff}
+.list{list-style:none;margin:0;padding:0;border-top:2px solid var(--line)}
+.list li{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.list li>span{flex:1 1 180px;font-size:22px;font-weight:700}
+.list small{font-weight:400;font-size:16px;color:var(--sub);display:block}
+.chip{display:inline-block;color:#fff;border-radius:8px;padding:3px 12px;font-weight:700}
+.days{display:grid;gap:0;margin:0}
+.days div{display:grid;grid-template-columns:165px 1fr;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.days dt{font-weight:700}
+.days dd{margin:0;display:flex;flex-wrap:wrap;gap:8px 18px}
+.field{display:grid;gap:4px}
+.field small{color:var(--sub);font-size:16px}
+.field input,.field select{border:2px solid var(--line);border-radius:10px;padding:10px 12px;background:#fff;width:100%;font-size:20px;min-height:52px;user-select:text;-webkit-user-select:text}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:18px 28px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.swatch{display:flex;gap:10px;flex-wrap:wrap}
+.swatch label{cursor:pointer}
+.swatch input{position:absolute;opacity:0}
+.swatch span{display:block;padding:10px 16px;border-radius:10px;color:#fff;border:4px solid #fff;outline:2px solid transparent}
+.swatch input:checked+span{outline-color:var(--ink)}
+.swatch input:focus-visible+span{outline:5px solid #f2b500}
+dialog{border:0;border-radius:18px;padding:26px;width:min(620px,calc(100vw - 32px));font-size:19px;font-weight:400;color:var(--ink)}
+dialog::backdrop{background:#1c1424a0}
+dialog form{display:grid;gap:18px}
+dialog h2{margin:0;font-size:26px}
+dialog button{min-height:54px;border-width:2px;border-radius:10px}
+.del{color:var(--bad);border-color:var(--bad)}
+@media(max-width:640px){header{padding:10px 14px}.steps{font-size:16px;gap:0}.steps li{padding:4px 10px}main{padding:14px}footer{padding:0 14px 14px}.month h2{font-size:24px}.month button{padding:6px 10px;font-size:19px}.types{grid-template-columns:1fr;grid-auto-rows:minmax(92px,150px)}.names button{min-height:84px}.cal{gap:3px;grid-auto-rows:72px}.cal button{font-size:22px;padding:0}.month h2{font-size:21px}.month button{font-size:16px;padding:4px 8px}.cal button span{font-size:12px}.time button{width:84px}.time output{font-size:40px}.go{font-size:32px}.days div{grid-template-columns:90px 1fr}}
+@media(max-height:860px) and (min-width:641px){.cal{grid-auto-rows:minmax(60px,1fr)}main{padding-block:14px;gap:14px}.month button{min-height:56px}}
+@media(max-height:760px) and (min-width:641px){main{padding-block:12px;gap:12px}.cal{grid-auto-rows:minmax(58px,1fr)}.cal button{font-size:26px}.go{min-height:92px}.card{padding:12px 22px;font-size:30px}footer{padding-bottom:12px}.back{min-height:62px}}
+#d1{grid-column-start:var(--c)}
+@media(max-height:680px) and (min-width:641px){header{padding-block:4px}h1{font-size:28px}main{padding-block:8px;gap:8px}.month h2{font-size:28px}.month button{min-height:48px;padding-block:2px}.cal{gap:4px;grid-auto-rows:minmax(46px,1fr)}.cal i{font-size:17px;line-height:1.2;align-self:end}.cal button{font-size:23px;gap:0}.cal button span{font-size:14px}.back{min-height:54px;font-size:22px}footer{padding-bottom:8px}.types{grid-auto-rows:minmax(80px,170px);gap:12px}.now{padding:6px 16px}.now button{min-height:54px}.time{padding:6px 14px}.time button{min-height:74px}.go{min-height:80px}.card{padding:8px 20px;font-size:27px}.done{gap:10px}.done svg{width:100px;height:100px}.pad button{min-height:66px}.pad{gap:8px}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="msg" role="alert" hidden></div>
+<div id="wait" role="status" hidden>しばらく お待ちください</div>
+<dialog id="dlg"></dialog>
+<script>
+var BOOT = <?!= boot ?>;
+</script>
+<script>
+(function () {
+  'use strict';
+  var COLOR = { '赤': '#b3261e', '橙': '#a84a08', '緑': '#17703a', '青': '#1d5fa8', '紫': '#6b3fa0', '灰': '#55585f' };
+  var WEEK = '日月火水木金土';
+  var B = BOOT, KEY = B.key;            // 画面を作るためのデータ／この端末の鍵
+  var S = { view: 'home' };             // いまの画面の状態
+  var A = null, TOKEN = '';             // 設定画面のデータ／入った印
+  var lastTouch = Date.now(), changedAt = 0, seq = 0, doneTimer = null, msgTimer = null, lastBoot = Date.now();
+  var $ = function (id) { return document.getElementById(id); };
+  var MSG = $('msg');
+
+  function esc(v) { return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+  function utc(d) { return new Date(d + 'T00:00:00Z'); }
+  function jp(d) { return +d.slice(5, 7) + '月' + +d.slice(8) + '日（' + WEEK[utc(d).getUTCDay()] + '）'; }
+  function addMonth(ym, n) { return new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + n, 1)).toISOString().slice(0, 7); }
+  function mins(t) { var p = t.split(':'); return p[0] * 60 + +p[1]; }
+  function hm(m) { return Math.floor(m / 60) + ':' + ('0' + m % 60).slice(-2); }
+  function find(list, id) { return list.filter(function (x) { return x.id === id; })[0]; }
+  function bg(c) { return 'style="background:' + (COLOR[c] || COLOR['灰']) + '"'; }
+  function span(r) { return r.start ? r.start + '〜' + r.end : ''; }
+
+  // ---- 通信 ----
+  function call(name, arg, auth) {
+    return new Promise(function (ok, ng) {
+      var t = setTimeout(function () { ng(new Error('つながりません。電波を確かめて、もう一度押してください。')); }, 40000);
+      google.script.run
+        .withSuccessHandler(function (r) {
+          clearTimeout(t);
+          if (r && r.ok) return ok(r.data);
+          if (r && r.relogin) { TOKEN = ''; A = null; close(); go({ view: 'pin' }); }
+          ng(new Error(r ? r.message : 'うまくいきませんでした。もう一度押してください。'));
+        })
+        .withFailureHandler(function () { clearTimeout(t); ng(new Error('つながりません。電波を確かめて、もう一度押してください。')); })
+        .api(name, auth === undefined ? KEY : auth, arg || {});
+    });
+  }
+  /** 待ち画面を出しながら呼ぶ。失敗したら知らせて undefined のまま止まる */
+  function busy(name, arg, auth) {
+    $('wait').hidden = false;
+    return call(name, arg, auth).then(function (d) { $('wait').hidden = true; return d; }, function (e) { $('wait').hidden = true; say(e.message); throw e; });
+  }
+  function quiet() {}
+  function say(t) {
+    var m = MSG, host = $('dlg').open ? $('dlg') : document.body;
+    host.appendChild(m); m.textContent = t; m.hidden = false;
+    clearTimeout(msgTimer); msgTimer = setTimeout(function () { m.hidden = true; }, 5000);
+  }
+  function close() { if ($('dlg').open) $('dlg').close(); }
+
+  // ---- 画面の切りかえ ----
+  function go(s) {
+    clearInterval(doneTimer);
+    S = s; seq++; changedAt = Date.now();
+    draw(); window.scrollTo(0, 0);
+  }
+  function home() { TOKEN = ''; A = null; close(); go({ view: 'home' }); refresh(); }
+  function refresh() {
+    lastBoot = Date.now();
+    call('boot').then(function (d) {
+      d.key = KEY;
+      var same = JSON.stringify(d) === JSON.stringify(B);
+      // 操作の途中では中身を差しかえない（次に名前の画面へ戻ったときに新しくなる）
+      if (S.view !== 'home' || same) return;
+      B = d; draw();
+    }).catch(quiet);
+  }
+
+  function shell(step, body, foot) {
+    var names = ['名前', '日にち', '連絡', '送る'];
+    return '<header><b>' + esc(B.settings ? B.settings.farm : '') + '　休み連絡ボード</b>' +
+      (step ? '<ol class="steps">' + names.map(function (n, i) {
+        return '<li class="' + (i + 1 === step ? 'on" aria-current="step' : i + 1 < step ? 'past' : '') + '">' + n + '</li>';
+      }).join('') + '</ol>' : '') + '</header><main' + (S.view === 'admin' ? ' class="adm"' : '') + '>' + body + '</main><footer>' + (foot || '') + '</footer>';
+  }
+  function back(to) { return '<button class="back" data-a="' + to + '">← もどる</button>'; }
+  function draw() { $('app').innerHTML = VIEW[S.view](); }
+
+  var VIEW = {
+    error: function () {
+      return shell(0, '<div class="done"><h1>うまく開けませんでした</h1><p>電波を確かめて、画面を開き直してください。</p></div>');
+    },
+    home: function () {
+      return shell(1, '<h1>あなたの名前を 押してください</h1>' + (B.employees.length
+        ? '<div class="names">' + B.employees.map(function (e) { return '<button data-a="name" data-id="' + esc(e.id) + '">' + esc(e.name) + '</button>'; }).join('') + '</div>'
+        : '<p class="empty">まだ名前がありません。右下の「設定」から従業員を追加してください。</p>'),
+      '<span></span><button class="small" data-a="pin">設定（管理者）</button>');
+    },
+    cal: function () {
+      var ym = S.ym, first = utc(ym + '-01').getUTCDay(), n = new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5), 0)).getUTCDate(), h = '';
+      for (var w = 0; w < 7; w++) h += '<i class="' + (w === 0 ? 'sun' : w === 6 ? 'sat' : '') + '">' + WEEK[w] + '</i>';
+      // 今月は、もう過ぎた週を出さない（その分ボタンを大きくできる）
+      var from = ym === B.today.slice(0, 7) ? Math.max(1, +B.today.slice(8) - utc(B.today).getUTCDay()) : 1;
+      if (from > 1) first = 0;
+      for (var d = from; d <= n; d++) {
+        var date = ym + '-' + ('0' + d).slice(-2), wd = (first + d - from) % 7, r = S.recs && S.recs[date];
+        var off = date < B.min || date > B.max;
+        h += '<button data-a="day" data-d="' + date + '" class="' + (off ? 'off ' : '') + (date === B.today ? 'today ' : '') + (r ? '' : wd === 0 ? 'sun' : wd === 6 ? 'sat' : '') + '"' +
+          (d === from ? ' id="d1"' : '') + (r ? ' ' + bg(r.color) : '') + ' aria-label="' + jp(date) + (r ? ' ' + esc(r.label + span(r)) : '') + '">' + d +
+          (r ? '<span>' + (r.start ? r.start + '〜<wbr>' + r.end : esc(r.label)) + '</span>' : date === B.today ? '<span>きょう</span>' : '') + '</button>';
+      }
+      return shell(2, '<h1>' + esc(S.emp.name) + 'さん、日にちを 押してください</h1>' +
+        '<div class="month"><button data-a="prev"' + (ym <= B.today.slice(0, 7) ? ' disabled' : '') + '>← 前の月</button><h2>' + +ym.slice(0, 4) + '年 ' + +ym.slice(5) + '月</h2>' +
+        '<button data-a="next"' + (ym >= B.max.slice(0, 7) ? ' disabled' : '') + '>次の月 →</button></div>' +
+        '<div class="cal" style="--c:' + (first + 1) + ';max-height:' + (50 + 130 * Math.ceil((first + n - from + 1) / 7)) + 'px">' + h + '</div>', back('home'));
+    },
+    type: function () {
+      var r = S.recs && S.recs[S.date];
+      return shell(3, '<h1>' + esc(S.emp.name) + 'さん　' + jp(S.date) + '</h1>' +
+        (r ? '<div class="now"><span>いまの連絡：' + esc(r.label + ' ' + span(r)) + '</span><button data-a="askCancel">とりけす</button></div><p>変えるときは、下から選んでください</p>' : '<p>どれですか？</p>') +
+        '<div class="types">' + B.types.map(function (t) { return '<button data-a="type" data-id="' + esc(t.id) + '" ' + bg(t.color) + '>' + esc(t.name) + '</button>'; }).join('') + '</div>', back('toCal'));
+    },
+    send: function () {
+      var t = S.type, lim = B.settings, step = lim.step;
+      function box(k, label) {
+        var v = S[k], lo = k === 'start' ? mins(lim.first) : mins(lim.first) + step, hi = k === 'start' ? mins(lim.last) - step : mins(lim.last);
+        return '<div class="time"><small>' + label + '</small><button data-a="time" data-k="' + k + '" data-n="-1"' + (v <= lo ? ' disabled' : '') + '>早く</button><output>' + hm(v) + '</output><button data-a="time" data-k="' + k + '" data-n="1"' + (v >= hi ? ' disabled' : '') + '>おそく</button></div>';
+      }
+      return shell(4, '<h1>これで よければ 送ってください</h1><div class="card"><div>' + esc(S.emp.name) + 'さん　' + jp(S.date) + '</div><em ' + bg(t.color) + '>' + esc(t.name) + '</em></div>' +
+        (t.time ? '<div class="times">' + box('start', '来る時間') + box('end', '帰る時間') + '</div>' : '') +
+        '<button class="go" data-a="submit">送る</button>', back('toType'));
+    },
+    cancel: function () {
+      var r = S.recs[S.date];
+      return shell(4, '<h1>この連絡を とりけしますか？</h1><div class="card"><div>' + esc(S.emp.name) + 'さん　' + jp(S.date) + '</div><em ' + bg(r.color) + '>' + esc(r.label + ' ' + span(r)) + '</em></div>' +
+        '<button class="go red" data-a="cancel">とりけす</button>', back('toType'));
+    },
+    done: function () {
+      return shell(0, '<div class="done"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="48" fill="#17703a"/><path d="M27 52l16 16 31-35" fill="none" stroke="#fff" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/></svg>' +
+        '<h1>' + (S.canceled ? 'とりけしました' : '送りました') + '</h1><p>' + esc(S.emp.name) + 'さん　' + jp(S.date) + '<br>' + esc(S.text) + '</p>' +
+        (S.line === '失敗' ? '<p class="warn">記録はできましたが、LINEに送れませんでした。<br>念のため、口でも伝えてください。</p>' : '') +
+        '<div class="row"><button data-a="more">別の日も 連絡する</button><button class="go" style="width:auto" data-a="home">おわる</button></div><p id="count" style="font-size:20px"></p></div>');
+    },
+    pin: function () {
+      var keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'けす', '0', '決定'];
+      return shell(0, '<h1 class="mid">' + (B.locked ? 'この端末で はじめて使います。<br>管理者の暗証番号を入れてください' : '管理者の暗証番号を入れてください') + '</h1><div class="dots" id="dots" aria-live="polite">' + '●'.repeat((S.pin || '').length) + '</div>' +
+        '<div class="pad">' + keys.map(function (k) { return '<button data-a="key" data-k="' + k + '">' + k + '</button>'; }).join('') + '</div>', B.locked ? '' : back('home'));
+    },
+    setup: function () {
+      return shell(0, '<div class="done"><h1>まだ初期設定がすんでいません</h1><p>スプレッドシートのメニュー<br>「休み連絡 → 初期設定」を押してから、開き直してください。</p></div>');
+    },
+    link: function () {
+      return shell(0, '<div class="done"><h1>この端末を使えるようにします</h1><p>下のボタンで開いた画面を<br>「ホーム画面に追加」しておいてください。</p><p><a href="' + esc(S.url) + '" target="_top" class="go" style="display:block;border-radius:14px;padding:26px 40px;text-decoration:none">連絡ボードを開く</a></p></div>');
+    },
+    admin: function () {
+      var tabs = [['month', '連絡の一覧'], ['emp', '従業員'], ['type', 'ボタン'], ['conf', 'きほん'], ['line', 'LINE'], ['dev', '端末・暗証番号']];
+      return shell(0, '<div class="tabs">' + tabs.map(function (t) { return '<button data-a="tab" data-t="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>'; }).join('') + '</div>' + TAB[S.tab](),
+        '<button class="back" data-a="home">← 設定をおわる</button>');
+    }
+  };
+
+  // ---- 設定画面の中身 ----
+  function items(kind, list, text) {
+    return '<ul class="list">' + list.map(function (x, i) {
+      var b = 'data-kind="' + kind + '" data-id="' + esc(x.id) + '"';
+      return '<li><span>' + text(x) + (x.show ? '' : '<small>かくしています</small>') + '</span><button data-a="up" ' + b + (i ? '' : ' disabled') + ' aria-label="上へ">↑</button><button data-a="down" ' + b + (i < list.length - 1 ? '' : ' disabled') + ' aria-label="下へ">↓</button><button data-a="edit" ' + b + '>なおす</button></li>';
+    }).join('') + '</ul>';
+  }
+  function field(id, label, input, note) { return '<div class="field"><label for="' + id + '">' + label + '</label>' + input + (note ? '<small>' + esc(note) + '</small>' : '') + '</div>'; }
+  function pad(t) { return t ? ('0' + t).slice(-5) : ''; }
+  function copyField(id, label, v, note) {
+    return '<div class="field"><label for="' + id + '">' + label + '</label><div class="row" style="flex-wrap:nowrap"><input id="' + id + '" readonly value="' + esc(v || '（デプロイすると出ます）') + '"><button type="button" data-a="copy" data-id="' + id + '" style="white-space:nowrap">コピー</button></div><small>' + note + '</small></div>';
+  }
+  var TAB = {
+    month: function () {
+      var h = '<div class="month"><button data-a="mPrev">← 前の月</button><h2>' + +S.ym.slice(0, 4) + '年 ' + +S.ym.slice(5) + '月</h2><button data-a="mNext">次の月 →</button></div>';
+      if (!S.rows) return h + '<p>読みこんでいます…</p>';
+      if (!S.rows.length) return h + '<p>この月の連絡はまだありません。</p>';
+      var days = {};
+      S.rows.forEach(function (r) { (days[r.date] = days[r.date] || []).push(r); });
+      return h + '<dl class="days">' + Object.keys(days).map(function (d) {
+        return '<div><dt>' + jp(d) + '</dt><dd>' + days[d].map(function (r) {
+          return '<span><b>' + esc(r.emp) + '</b> <span class="chip" ' + bg(r.color) + '>' + esc(r.what) + '</span>' + (/失敗/.test(r.line) ? ' <small style="color:var(--bad)">LINE ' + esc(r.line) + '</small>' : '') + '</span>';
+        }).join('') + '</dd></div>';
+      }).join('') + '</dl><p>取り消しや変更前もふくめた全部の記録は、スプレッドシートの「記録」にあります。</p>';
+    },
+    emp: function () {
+      return '<div class="row"><button class="main" data-a="edit" data-kind="emp">＋ 従業員を追加</button></div>' + (A.employees.length ? items('emp', A.employees, function (x) { return esc(x.name); }) : '<p>まだ誰もいません。</p>');
+    },
+    type: function () {
+      return '<div class="row"><button class="main" data-a="edit" data-kind="type">＋ ボタンを追加</button></div>' + items('type', A.types, function (x) {
+        return '<span class="chip" ' + bg(x.color) + '>' + esc(x.name) + '</span>' + (x.time ? '<small>時間を選ぶ（はじめは ' + esc(x.start + '〜' + x.end) + '）</small>' : '');
+      });
+    },
+    conf: function () {
+      return '<form data-f="conf" class="grid">' + A.settings.map(function (s) {
+        var id = 'c_' + s.key;
+        return field(id, s.label, s.choices
+          ? '<select id="' + id + '">' + s.choices.map(function (c) { return '<option' + (c === s.value ? ' selected' : '') + '>' + c + '</option>'; }).join('') + '</select>'
+          : '<input id="' + id + '" ' + (s.time ? 'type="time" value="' + pad(s.value) + '"' : s.min !== undefined && s.min !== null ? 'type="number" min="' + s.min + '" max="' + s.max + '" value="' + s.value + '"' : 'maxlength="30" value="' + esc(s.value) + '"') + ' required>', s.note);
+      }).join('') + '<div class="row"><button class="main">保存する</button></div></form>';
+    },
+    line: function () {
+      var l = A.line;
+      return '<h2>1. LINE公式アカウントとつなぐ</h2><form data-f="token" class="field"><label for="token">チャネルアクセストークン（' + (l.token ? '登録ずみ' : 'まだ') + '）</label><div class="row" style="flex-wrap:nowrap"><input id="token" autocomplete="off" placeholder="' + (l.token ? '変えるときだけ貼り付け' : 'LINE Developers でコピーしたもの') + '"><button class="main">保存</button></div></form>' +
+        copyField('hook', 'Webhook URL', l.webhook, 'LINE Developers の「Messaging API設定」に貼り付けます') +
+        '<h2>2. 送り先を登録する</h2><p>公式アカウントを友だち追加するか、グループに招待して、そのトークで <b style="user-select:text;-webkit-user-select:text">登録 ' + esc(l.code) + '</b> と送ります。</p>' +
+        (l.dests.length ? '<ul class="list">' + l.dests.map(function (d, i) { return '<li><span>' + esc(d) + '</span><button data-a="delDest" data-i="' + i + '" class="del">はずす</button></li>'; }).join('') + '</ul>' : '<p>まだ送り先がありません。</p>') +
+        '<div class="row"><button data-a="reload">送り先を読み直す</button><button class="main" data-a="test"' + (l.token && l.dests.length ? '' : ' disabled') + '>テストで送る</button></div>';
+    },
+    dev: function () {
+      return '<h2>タブレットを増やす</h2>' + copyField('turl', 'タブレット用のURL', A.tabletUrl, 'このURLを知っている人は誰でも連絡を入れられます。従業員以外には教えないでください') +
+        '<h2>暗証番号を変える</h2><form data-f="pin" class="field"><label for="npin">新しい暗証番号（4〜8けたの数字）</label><div class="row" style="flex-wrap:nowrap"><input id="npin" inputmode="numeric" pattern="[0-9]{4,8}" maxlength="8" autocomplete="off" required><button class="main">変える</button></div></form>';
+    }
+  };
+  function loadMonth(ym) {
+    S.ym = ym; S.rows = null; draw();
+    var my = seq;
+    call('month', { ym: ym }, TOKEN).then(function (r) { if (my === seq && S.ym === ym) { S.rows = r; if (S.tab === 'month') draw(); } }).catch(function (e) { say(e.message); });
+  }
+  function save(name, arg, msg) { return busy(name, arg, TOKEN).then(function (d) { A = d; close(); draw(); say(msg || '保存しました'); }).catch(quiet); }
+
+  function editor(kind, id) {
+    var isType = kind === 'type', x = find(isType ? A.types : A.employees, id) || { name: '', show: true, time: false, start: '8:00', end: '12:00', color: '青' };
+    $('dlg').innerHTML = '<form data-f="item" data-kind="' + kind + '" data-id="' + esc(id || '') + '"><h2>' + (isType ? 'ボタン' : '従業員') + (id ? 'をなおす' : 'を追加') + '</h2>' +
+      field('i_name', isType ? 'ボタンに出す文字' : '名前', '<input id="i_name" maxlength="20" required autocomplete="off" value="' + esc(x.name) + '">', '') +
+      (isType ? field('i_time', '種類', '<select id="i_time"><option value="">押すだけ（休み・半休など）</option><option value="1"' + (x.time ? ' selected' : '') + '>時間を選んでもらう（何時から何時まで）</option></select>', '') +
+        '<div class="grid" id="i_range"' + (x.time ? '' : ' hidden') + ' style="grid-template-columns:1fr 1fr">' + field('i_start', 'はじめに出す 来る時間', '<input type="time" id="i_start" value="' + pad(x.start || '8:00') + '">', '') + field('i_end', 'はじめに出す 帰る時間', '<input type="time" id="i_end" value="' + pad(x.end || '12:00') + '">', '') + '</div>' +
+        '<div class="field"><span>色</span><div class="swatch">' + A.colors.map(function (c) { return '<label><input type="radio" name="color" value="' + c + '"' + (c === x.color ? ' checked' : '') + '><span ' + bg(c) + '>' + c + '</span></label>'; }).join('') + '</div></div>' : '') +
+      field('i_show', '画面に', '<select id="i_show"><option value="1">出す</option><option value=""' + (x.show ? '' : ' selected') + '>かくす（記録は残ります）</option></select>', '') +
+      '<div class="row"><button class="main">保存する</button><button type="button" data-a="close">やめる</button>' + (id ? '<button type="button" class="del" data-a="del" style="margin-left:auto">消す</button>' : '') + '</div></form>';
+    $('dlg').showModal();
+  }
+
+  // ---- 押したとき ----
+  function finish(d, canceled) {
+    go({ view: 'done', emp: S.emp, date: S.date, ym: S.ym, line: d.line, canceled: canceled, text: S.text });
+    var left = B.settings.back;
+    var tick = function () { if ($('count')) $('count').textContent = left + '秒で 名前の画面に もどります'; if (left-- <= 0) home(); };
+    doneTimer = setInterval(tick, 1000); tick();
+  }
+  function openCal(emp, ym) {
+    go({ view: 'cal', emp: emp, ym: ym, recs: null });
+    var my = S;
+    call('person', { emp: emp.id }).then(function (r) { my.recs = r; if (S.emp === emp) {
+        S.recs = r;
+        if (S.view === 'cal') draw();
+        // いま出ている連絡があるとボタンの位置がずれるので、押しまちがいよけも働かせる
+        if (S.view === 'type' && r[S.date]) { changedAt = Date.now(); draw(); }
+      } }).catch(function (e) { if (S.emp === emp) say(e.message); });
+  }
+  function to(view, more) { var s = {}, k; for (k in S) s[k] = S[k]; s.view = view; for (k in more || {}) s[k] = more[k]; go(s); }
+  function login() {
+    busy('login', { pin: S.pin || '' }).then(function (d) {
+      if (B.locked) return go({ view: 'link', url: d.url });
+      TOKEN = d.token;
+      return busy('admin', {}, TOKEN).then(function (a) { A = a; go({ view: 'admin', tab: a.employees.length ? 'month' : 'emp', ym: B.today.slice(0, 7) }); loadMonth(S.ym); });
+    }).catch(function () { if (S.view === 'pin') { S.pin = ''; draw(); } });
+  }
+
+  var DO = {
+    home: home,
+    name: function (d) { openCal(find(B.employees, d.id), B.min.slice(0, 7)); },
+    prev: function () { to('cal', { ym: addMonth(S.ym, -1) }); },
+    next: function () { to('cal', { ym: addMonth(S.ym, 1) }); },
+    day: function (d) {
+      if (d.d < B.min) return say(d.d < B.today ? 'すぎた日は選べません' : 'この日は しめきりを過ぎました。直接 知らせてください');
+      if (d.d > B.max) return say('まだ選べない日です');
+      to('type', { date: d.d });
+    },
+    type: function (d) {
+      var t = find(B.types, d.id), lim = B.settings, r = S.recs && S.recs[S.date];
+      if (r && r.typeId !== t.id) r = null;
+      var a = mins((r && r.start) || t.start || lim.first), b = mins((r && r.end) || t.end || lim.last);
+      a = Math.min(Math.max(a, mins(lim.first)), mins(lim.last) - lim.step); b = Math.min(Math.max(b, a + lim.step), mins(lim.last));
+      to('send', { type: t, start: a, end: b });
+    },
+    time: function (d) {
+      var st = B.settings.step, lo = mins(B.settings.first), hi = mins(B.settings.last);
+      var v = S[d.k] + d.n * st;
+      if (d.k === 'start') { S.start = Math.min(Math.max(v, lo), hi - st); S.end = Math.min(Math.max(S.end, S.start + st), hi); }
+      else { S.end = Math.min(Math.max(v, lo + st), hi); S.start = Math.max(Math.min(S.start, S.end - st), lo); }
+      draw();
+    },
+    submit: function () {
+      var t = S.type, a = { emp: S.emp.id, date: S.date, type: t.id };
+      if (t.time) { a.start = hm(S.start); a.end = hm(S.end); }
+      S.text = t.name + (t.time ? ' ' + a.start + '〜' + a.end : '');
+      busy('submit', a).then(function (d) { finish(d, false); }).catch(quiet);
+    },
+    askCancel: function () { to('cancel'); },
+    cancel: function () {
+      var r = S.recs[S.date]; S.text = r.label + ' ' + span(r);
+      busy('cancel', { emp: S.emp.id, date: S.date }).then(function (d) { finish(d, true); }).catch(quiet);
+    },
+    toCal: function () { to('cal'); },
+    toType: function () { to('type'); },
+    more: function () { openCal(S.emp, S.ym); },
+    pin: function () { go({ view: 'pin' }); },
+    key: function (d) {
+      if (d.k === '決定') return login();
+      S.pin = d.k === 'けす' ? (S.pin || '').slice(0, -1) : ((S.pin || '') + d.k).slice(0, 8);
+      $('dots').textContent = '●'.repeat(S.pin.length);
+    },
+    tab: function (d) { S.tab = d.t; draw(); },
+    mPrev: function () { loadMonth(addMonth(S.ym, -1)); },
+    mNext: function () { loadMonth(addMonth(S.ym, 1)); },
+    up: function (d) { save('move', { kind: d.kind, id: d.id, up: true }, '上へ動かしました'); },
+    down: function (d) { save('move', { kind: d.kind, id: d.id, up: false }, '下へ動かしました'); },
+    edit: function (d) { editor(d.kind, d.id); },
+    close: close,
+    del: function (d, el) {
+      if (!d.sure) { el.dataset.sure = 1; el.textContent = 'もう一度押すと消えます'; return; }
+      var f = $('dlg').querySelector('form').dataset;
+      save('remove', { kind: f.kind, id: f.id }, '消しました（これまでの記録は残っています）');
+    },
+    delDest: function (d, el) {
+      if (!d.sure) { el.dataset.sure = 1; el.textContent = 'もう一度押すと はずれます'; return; }
+      save('removeDest', { index: +d.i, name: A.line.dests[d.i] }, 'はずしました');
+    },
+    reload: function () { save('admin', {}, '読み直しました'); },
+    test: function () { busy('testLine', {}, TOKEN).then(function (d) { say(d.line === '送信済み' ? 'LINEに送りました' : 'LINE：' + d.line); }).catch(quiet); },
+    copy: function (d) {
+      var i = $(d.id); i.focus(); i.select();
+      var old = function () { try { return document.execCommand('copy'); } catch (e) { return false; } };
+      var tell = function (ok) { say(ok ? 'コピーしました' : '長押しでコピーしてください'); };
+      if (navigator.clipboard) navigator.clipboard.writeText(i.value).then(function () { tell(true); }, function () { tell(old()); }); else tell(old());
+    }
+  };
+  var FORM = {
+    conf: function () { var a = {}; A.settings.forEach(function (s) { a[s.key] = $('c_' + s.key).value; }); save('saveSettings', a); },
+    token: function () { save('saveToken', { token: $('token').value }, 'LINEとつながりました'); },
+    pin: function () { save('changePin', { pin: $('npin').value }, '暗証番号を変えました'); },
+    item: function (f) {
+      var a = { id: f.dataset.id, name: $('i_name').value, show: !!$('i_show').value };
+      if (f.dataset.kind === 'type') {
+        a.time = !!$('i_time').value; a.start = $('i_start').value; a.end = $('i_end').value;
+        a.color = (f.querySelector('[name=color]:checked') || {}).value;
+      }
+      save(f.dataset.kind === 'type' ? 'saveType' : 'saveEmployee', a);
+    }
+  };
+
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest('[data-a]');
+    if (!el || el.disabled || !$('wait').hidden) return;
+    // 画面が変わった直後の「二度押し」で、次の画面のボタンを押してしまうのを防ぐ
+    if (Date.now() - changedAt < 450) return;
+    MSG.hidden = true;
+    DO[el.dataset.a](el.dataset, el);
+  });
+  document.addEventListener('submit', function (e) { e.preventDefault(); if ($('wait').hidden) FORM[e.target.dataset.f](e.target); });
+  document.addEventListener('change', function (e) { if (e.target.id === 'i_time') $('i_range').hidden = !e.target.value; });
+  document.addEventListener('contextmenu', function (e) { if (!e.target.closest('input')) e.preventDefault(); });
+  ['pointerdown', 'keydown'].forEach(function (n) { document.addEventListener(n, function () { lastTouch = Date.now(); }, true); });
+
+  function watch() {
+    if (B.locked || B.error || !$('wait').hidden) return;
+    var idle = (Date.now() - lastTouch) / 1000, lim = B.settings.idle;
+    if (S.view === 'admin') lim = Math.max(lim, 600);
+    if (S.view !== 'home' && idle > lim) return home();
+    if (S.view === 'home' && Date.now() - lastBoot > 300000) refresh();
+  }
+  setInterval(watch, 5000);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) watch(); });
+
+  go({ view: B.error ? 'error' : B.locked ? (B.ready ? 'pin' : 'setup') : 'home' });
+})();
+</script>
+</body>
+</html>
