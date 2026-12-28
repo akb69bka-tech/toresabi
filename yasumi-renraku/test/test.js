@@ -8,7 +8,7 @@ const quiet = { error() {}, log() {} };
 function start() {
   let now = new Date('2026-12-28T10:00:00+09:00');
   const gas = makeGas({ now: () => now, console: quiet }), app = loadCode(gas, SRC);
-  gas.prompts.push('123456'); app.menuSetup();
+  app.menuSetup(); gas.prompts.push('123456'); app.menuPin();
   const key = gas.store.TABLET_KEY;
   const raw = (n, a, k = key) => { const r = JSON.parse(JSON.stringify(app.api(n, k, a))); assert(!gas.ctl.locked, 'ロックが残った'); return r; };
   const ok = (n, a, k) => { const r = raw(n, a, k); assert(r.ok, n + ': ' + r.message); return r.data; };
@@ -85,8 +85,16 @@ const T = {
     const page = x.app.doGet({ parameter: { k: x.key } }).boot; assert(JSON.parse(page).employees.length === 2);
     assert(!JSON.stringify(x.adm('admin')).includes('x'.repeat(60)));
     for (let i = 0; i < 5; i++) assert(!x.raw('login', { pin: '000000' }).ok);
-    assert(!x.raw('login', { pin: '123456' }).ok, '5回まちがえたら正しくても止まる');
+    assert(x.raw('login', { pin: '123456' }).ok, '何回まちがえても、正しければ入れる');
     x.gas.prompts.push('9999'); x.app.menuPin(); assert(x.raw('login', { pin: '９９９９' }).ok);
+  },
+  '最初の暗証番号は 1234。見せる用は前の番号から 1 回だけ入れ替わり、自分で変えた番号は残る'() {
+    const boot = (gas, pin) => { const app = loadCode(gas, SRC.replace("{ demo: false, pin: '' }", `{ demo: true, pin: '${pin}' }`)); app.doGet({ parameter: {} }); return app; };
+    const can = (app, gas, pin) => app.api('login', gas.store.TABLET_KEY, { pin }).ok;
+    const g = makeGas({ console: quiet }), a = loadCode(g, SRC); a.menuSetup(); assert(can(a, g, '1234')); assert(g.ui.alerts.join().includes('1234'));
+    g.prompts.push('5678'); a.menuPin(); a.menuSetup(); assert(can(a, g, '5678') && !can(a, g, '1234'), '初期設定をもう一度押しても戻らない');
+    const d = makeGas({ console: quiet }); let b = boot(d, '888888'); delete d.store.PRESET_PIN; d.cache.ng_pin = '5';
+    b = boot(d, '1234'); assert(can(b, d, '1234') && !can(b, d, '888888')); d.prompts.push('7777'); b.menuPin(); b = boot(d, '1234'); assert(can(b, d, '7777') && !can(b, d, '1234'));
   },
   '公開される関数は決めたものだけ'() {
     const pub = [...SRC.matchAll(/^function (\w+)/gm)].map(m => m[1]).filter(n => !n.endsWith('_'));

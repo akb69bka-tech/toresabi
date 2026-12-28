@@ -26,6 +26,8 @@
 var TZ = 'Asia/Tokyo';
 /** お見せする用の設定。本番では空のまま（build-gas.js がお試し用を作るときだけ書きかえる） */
 var PRESET = { demo: false, pin: '' };
+/** 初期設定のときの暗証番号。使い始めたら設定画面で変える */
+var FIRST_PIN = '1234';
 var WEEK = ['日', '月', '火', '水', '木', '金', '土'];
 
 var REC = {
@@ -148,7 +150,7 @@ function hash_(salt, s) {
   return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, salt + ':' + s, Utilities.Charset.UTF_8));
 }
 
-/** 失敗が続いたら 30 分受け付けない（暗証番号の総当たりよけ） */
+/** 失敗が続いたら 30 分受け付けない（LINE の合言葉の総当たりよけ） */
 function guard_(name, max, ok, msg) {
   var c = CacheService.getScriptCache(), k = 'ng_' + name, n = +(c.get(k) || 0);
   if (n >= max) throw fail_('まちがいが続いたため、30分ほど使えません。');
@@ -456,7 +458,8 @@ function fixPunch_(a) {
 // ======================================================================
 
 function doGet(e) {
-  if (PRESET.demo && !props_().getProperty('PIN')) withLock_(function () { prepare_(); setPin_(PRESET.pin); });
+  // お見せする用は、入っている番号が変わったときに 1 回だけ設定する（あとから自分で変えた番号は消さない）
+  if (PRESET.demo && props_().getProperty('PRESET_PIN') !== PRESET.pin) withLock_(function () { prepare_(); setPin_(PRESET.pin); props_().setProperty('PRESET_PIN', PRESET.pin); });
   var key = PRESET.demo ? props_().getProperty('TABLET_KEY') : (e && e.parameter && e.parameter.k) || '';
   var t = HtmlService.createTemplateFromFile('index');
   var boot;
@@ -685,9 +688,7 @@ function destName_(src) {
 function checkPin_(pin) {
   var p = props_();
   if (!p.getProperty('PIN')) throw fail_('まだ初期設定がすんでいません。スプレッドシートのメニュー「出勤・休み → 初期設定」を押してください。');
-  withLock_(function () {
-    guard_('pin', 5, function () { return hash_(p.getProperty('PIN_SALT'), norm_(pin)) === p.getProperty('PIN'); }, '暗証番号が違います。');
-  });
+  if (hash_(p.getProperty('PIN_SALT'), norm_(pin)) !== p.getProperty('PIN')) throw fail_('暗証番号が違います。');
 }
 function setPin_(pin) {
   pin = norm_(pin);
@@ -835,8 +836,9 @@ function prepare_() {
 function menuSetup() {
   var ui = SpreadsheetApp.getUi();
   withLock_(prepare_);
-  if (!props_().getProperty('PIN') && !askPin_(ui)) return;
-  ui.alert('初期設定ができました。\n\n次は Apps Script の画面で「デプロイ → 新しいデプロイ → ウェブアプリ」です（使い方.md の手順 4）。');
+  var first = !props_().getProperty('PIN');
+  if (first) setPin_(FIRST_PIN);
+  ui.alert('初期設定ができました。\n\n' + (first ? '設定画面の暗証番号は ' + FIRST_PIN + ' です。使い始める前に「出勤・休み → 暗証番号を決め直す」で変えてください。\n\n' : '') + '次は Apps Script の画面で「デプロイ → 新しいデプロイ → ウェブアプリ」です（使い方.md の手順 4）。');
 }
 /** 「勤怠」シートを手で直したあとに、まとめを作り直す */
 function menuDays() {
@@ -857,7 +859,7 @@ function menuDays() {
 }
 function menuPin() {
   var ui = SpreadsheetApp.getUi();
-  if (askPin_(ui)) { CacheService.getScriptCache().remove('ng_pin'); ui.alert('暗証番号を変えました。'); }
+  if (askPin_(ui)) ui.alert('暗証番号を変えました。');
 }
 function askPin_(ui) {
   var r = ui.prompt('設定画面の暗証番号', '4〜8 けたの数字を決めて入れてください（6 けた以上がおすすめ）', ui.ButtonSet.OK_CANCEL);
