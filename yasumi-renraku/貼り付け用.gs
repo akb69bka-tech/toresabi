@@ -45,8 +45,11 @@ var DAY = {
   date: 0, empId: 10
 };
 var IN = '出勤', REST = '休憩入り', BACK = '休憩おわり', OUT = '退勤';
-/** いまの状態のときに押せるもの */
-var NEXT = { '': [IN], '出勤中': [REST, OUT], '休憩中': [BACK, OUT], '退勤': [IN] };
+var RESTED = '出勤中（休憩ずみ）';
+/** いまの状態のときに押せるもの。STRICT は 1 日 1 回ずつ順番どおり、FREE は休憩なし・2 回目の休憩・出勤し直しもできる */
+var STRICT = { '': [IN], '出勤中': [REST], '休憩中': [BACK], '出勤中（休憩ずみ）': [OUT], '退勤': [] };
+var FREE = { '': [IN], '出勤中': [REST, OUT], '休憩中': [BACK, OUT], '出勤中（休憩ずみ）': [REST, OUT], '退勤': [IN] };
+function next_(s) { return s.order === '自由' ? FREE : STRICT; }
 var CONF = { name: '設定', header: ['項目', '値', '説明'] };
 
 var ACTIVE = '有効', CHANGED = '変更前', CANCELED = '取消';
@@ -72,6 +75,7 @@ var DEFAULT_HEALTH = [['普通', '緑', NO], ['ちょっと疲労', '黄', NO], 
 var SETTINGS = [
   { key: 'farm', label: '農園名', def: 'ひらくファーム', note: '画面の上と LINE の文に出ます' },
   { key: 'mode', label: 'はじめに出す画面', def: '出勤・退勤', choices: ['出勤・退勤', '休み・予定'], note: '名前の画面の上のボタンで、いつでも切りかえられます' },
+  { key: 'order', label: '出勤から退勤までの順番', def: '順番どおり', choices: ['順番どおり', '自由'], note: '「順番どおり」は 出勤→休憩入り→休憩おわり→退勤 の順に 1 つずつ出ます。「自由」は 休憩なしの退勤や 2 回目の休憩もできます' },
   { key: 'ask', label: '体調をたずねるとき', def: '毎回', choices: ['毎回', '出勤のときだけ'], note: '「出勤のときだけ」なら、休憩と退勤は 1 回少なく押せます' },
   { key: 'lead', label: '受付のしめきり（何日前まで）', def: 0, min: 0, max: 60, note: '0 なら当日も受け付けます。3 なら 3 日前まで' },
   { key: 'months', label: '何か月先まで選べるか', def: 3, min: 1, max: 12, note: '' },
@@ -322,19 +326,19 @@ function punches_(filter, tail) {
 
 /** 1 人 1 日分の打刻（時刻順）→ いまの状態と、働いた分 */
 function calc_(list, isPast) {
-  var o = { state: '', first: '', last: '', rest: 0, work: 0, health: [], memo: '' }, inAt = null, restAt = null, segRest = 0;
+  var o = { state: '', first: '', last: '', rest: 0, work: 0, health: [], memo: '' }, inAt = null, restAt = null, segRest = 0, rested = false;
   list.forEach(function (p) {
     var t = mins_(p.time);
     if (p.health && o.health[o.health.length - 1] !== p.health) o.health.push(p.health);
-    if (p.kind === IN && inAt === null) { inAt = t; segRest = 0; o.first = o.first || p.time; o.last = ''; }
+    if (p.kind === IN && inAt === null) { inAt = t; segRest = 0; rested = false; o.first = o.first || p.time; o.last = ''; }
     else if (p.kind === REST && inAt !== null && restAt === null) restAt = t;
-    else if (p.kind === BACK && restAt !== null) { segRest += t - restAt; restAt = null; }
+    else if (p.kind === BACK && restAt !== null) { segRest += t - restAt; restAt = null; rested = true; }
     else if (p.kind === OUT && inAt !== null) {
       if (restAt !== null) { segRest += t - restAt; restAt = null; }
       o.work += t - inAt - segRest; o.rest += segRest; inAt = null; segRest = 0; o.last = p.time;
     } else o.memo = '順番を確認';
   });
-  if (inAt !== null) { o.rest += segRest; o.state = restAt !== null ? '休憩中' : '出勤中'; if (isPast) o.memo = '退勤の押し忘れ'; }
+  if (inAt !== null) { o.rest += segRest; o.state = restAt !== null ? '休憩中' : rested ? RESTED : '出勤中'; if (isPast) o.memo = '退勤の押し忘れ'; }
   else if (o.last) o.state = '退勤';
   return o;
 }
@@ -375,7 +379,7 @@ function punch_(a) {
     // 電波が切れてすぐ押し直したときは、同じものを二重に記録しない
     if (last && last.kind === a.kind && mins_(now) - mins_(last.time) <= 3) return { no: last.no, time: last.time, state: calc_(mine).state, name: emp.name };
     var state = calc_(mine).state;
-    if (NEXT[state].indexOf(a.kind) < 0) throw fail_('いまは「' + (state || 'まだ出勤していません') + '」です。「' + a.kind + '」は押せません。');
+    if (next_(s)[state].indexOf(a.kind) < 0) throw fail_('いまは「' + (state || 'まだ出勤していません') + '」です。「' + a.kind + '」は押せません。');
     if (!health && (s.ask === '毎回' || a.kind === IN) && healths_().some(function (h) { return h.show; })) throw fail_('先に 体調を選んでください。');
     var no = addPunch_(emp, t, now, a.kind, health);
     mine = punches_(function (p) { return p.empId === emp.id && p.date === t; }, TAIL);
@@ -491,7 +495,7 @@ function boot_() {
   withLock_(fillIds_);
   var s = settings_(), t = today_();
   return {
-    today: t, now: Date.now(), states: states_(), next: NEXT,
+    today: t, now: Date.now(), states: states_(), next: next_(s),
     healths: healths_().filter(function (x) { return x.show; }).map(function (x) { return { id: x.id, name: x.name, color: x.color }; }),
     min: addDays_(t, s.lead), max: endOfMonth_(t, s.months), settings: s,
     employees: employees_().filter(function (x) { return x.show; }).map(function (x) { return { id: x.id, name: x.name, color: x.color }; }),
@@ -920,6 +924,13 @@ var INDEX_HTML = [
   ".cal button.today{border:5px solid var(--nasu)}",
   ".cal button.off{background:#eeecf0;border-color:#eeecf0;color:#77707e;opacity:1}",
   ".cal button.off[style]{opacity:.55}",
+  ".flow{display:flex;flex-wrap:wrap;gap:8px 6px;list-style:none;margin:0;padding:0;font-size:22px;justify-content:center;align-items:center}",
+  ".flow li{padding:8px 16px;border-radius:99px;border:3px solid var(--line);color:var(--sub);white-space:nowrap}",
+  ".flow li+li{position:relative;margin-left:26px}",
+  ".flow li+li::before{content:\"→\";position:absolute;left:-29px;color:var(--sub)}",
+  ".flow .did{background:#e3f3e8;border-color:#17703a;color:#17703a}",
+  ".flow .nx{background:var(--nasu);border-color:var(--nasu);color:#fff}",
+  ".types.one{grid-template-columns:1fr}.types.one button{font-size:52px}",
   "/* みんなの予定 */",
   ".board button{align-items:stretch;justify-content:flex-start;gap:3px;padding:3px 4px;font-size:22px;text-align:left}",
   ".board{grid-auto-rows:minmax(96px,auto)}",
@@ -998,7 +1009,7 @@ var INDEX_HTML = [
   "dialog h2{margin:0;font-size:26px}",
   "dialog button{min-height:54px;border-width:2px;border-radius:10px}",
   ".del{color:var(--bad);border-color:var(--bad)}",
-  "@media(max-width:640px){header{padding:10px 14px}.steps{font-size:16px;gap:0}.steps li{padding:4px 10px}main{padding:14px}footer{padding:0 14px 14px}.month h2{font-size:24px}.month button{padding:6px 10px;font-size:19px}.types{grid-template-columns:1fr;grid-auto-rows:minmax(92px,150px)}.names button{min-height:84px}.cal{gap:3px;grid-auto-rows:72px}.cal button{font-size:22px;padding:0}.board{grid-auto-rows:minmax(84px,auto)}.board .top{font-size:16px;flex-wrap:wrap}.board .top b{font-size:11px}.board .many .top b{padding:1px 3px}.board .who,.board .rest{font-size:10px!important;padding:1px 2px}.month h2{font-size:21px}.month button{font-size:16px;padding:4px 8px}.cal button span{font-size:12px}.time button{width:84px}.time output{font-size:40px}.go{font-size:32px}}",
+  "@media(max-width:640px){header{padding:10px 14px}.steps{font-size:16px;gap:0}.steps li{padding:4px 10px}.flow{font-size:15px}.flow li{padding:4px 9px;border-width:2px}.flow li+li{margin-left:14px}.flow li+li::before{left:-19px}main{padding:14px}footer{padding:0 14px 14px}.month h2{font-size:24px}.month button{padding:6px 10px;font-size:19px}.types{grid-template-columns:1fr;grid-auto-rows:minmax(92px,150px)}.names button{min-height:84px}.cal{gap:3px;grid-auto-rows:72px}.cal button{font-size:22px;padding:0}.board{grid-auto-rows:minmax(84px,auto)}.board .top{font-size:16px;flex-wrap:wrap}.board .top b{font-size:11px}.board .many .top b{padding:1px 3px}.board .who,.board .rest{font-size:10px!important;padding:1px 2px}.month h2{font-size:21px}.month button{font-size:16px;padding:4px 8px}.cal button span{font-size:12px}.time button{width:84px}.time output{font-size:40px}.go{font-size:32px}}",
   "@media(max-height:860px) and (min-width:641px){.cal{grid-auto-rows:minmax(60px,1fr)}main{padding-block:14px;gap:14px}.month button{min-height:56px}}",
   "@media(max-height:760px) and (min-width:641px){main{padding-block:12px;gap:12px}.cal{grid-auto-rows:minmax(58px,1fr)}.cal button{font-size:26px}.go{min-height:92px}.card{padding:12px 22px;font-size:30px}footer{padding-bottom:12px}.back{min-height:62px}}",
   "#d1{grid-column-start:var(--c)}",
@@ -1102,6 +1113,11 @@ var INDEX_HTML = [
   "  function back(to) { return '<button class=\"back\" data-a=\"' + to + '\">← もどる</button>'; }",
   "  function draw() { $('app').innerHTML = VIEW[S.view](); }",
   "",
+  "  /** 出勤から退勤までの、いまどこかの図 */",
+  "  function flow(st) {",
+  "    var all = ['出勤', '休憩入り', '休憩おわり', '退勤'], did = { '': 0, '出勤中': 1, '休憩中': 2, '出勤中（休憩ずみ）': 3, '退勤': 4 }[st || ''], nx = B.next[st || ''];",
+  "    return '<ol class=\"flow\">' + all.map(function (k, i) { return '<li class=\"' + (i < did ? 'did' : nx[0] === k ? 'nx' : '') + '\">' + (i < did ? '✓ ' : '') + k + '</li>'; }).join('') + '</ol>';",
+  "  }",
   "  var P3 = ['名前', '体調', '出勤・退勤'];",
   "  var TICK = '<svg viewBox=\"0 0 100 100\" aria-hidden=\"true\"><circle cx=\"50\" cy=\"50\" r=\"48\" fill=\"#17703a\"/><path d=\"M27 52l16 16 31-35\" fill=\"none\" stroke=\"#fff\" stroke-width=\"10\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>';",
   "  function mode() { return MODE || B.settings.mode; }",
@@ -1112,7 +1128,7 @@ var INDEX_HTML = [
   "    home: function () {",
   "      var punch = mode() === '出勤・退勤';",
   "      return shell(0, '<div class=\"modes\"><button data-a=\"mode\" data-m=\"出勤・退勤\" class=\"' + (punch ? 'on' : '') + '\">出勤・退勤</button><button data-a=\"mode\" data-m=\"休み・予定\" class=\"' + (punch ? '' : 'on') + '\">休み・予定</button></div><h1>' + (punch ? '出勤・休憩・退勤：' : '休みの連絡：') + 'あなたの名前を 押してください</h1>' + (B.employees.length",
-  "        ? '<div class=\"names\">' + B.employees.map(function (e) { return '<button data-a=\"name\" data-id=\"' + esc(e.id) + '\" ' + pc(e.color) + '>' + esc(e.name) + (punch && B.states[e.id] ? '<small>' + esc(B.states[e.id]) + '</small>' : '') + '</button>'; }).join('') + '</div>'",
+  "        ? '<div class=\"names\">' + B.employees.map(function (e) { return '<button data-a=\"name\" data-id=\"' + esc(e.id) + '\" ' + pc(e.color) + '>' + esc(e.name) + (punch && B.states[e.id] ? '<small>' + esc(B.states[e.id] === '退勤' ? '退勤ずみ' : B.states[e.id].slice(0, 3) + (B.next[B.states[e.id]].length === 1 ? '・次は ' + B.next[B.states[e.id]][0] : '')) + '</small>' : '') + '</button>'; }).join('') + '</div>'",
   "        : '<p class=\"empty\">まだ名前がありません。右下の「設定」から従業員を追加してください。</p>'),",
   "      (B.settings.share === 'する' && !punch ? '<button class=\"back see\" data-a=\"board\">みんなの予定を見る</button>' : '<span></span>') + '<button class=\"small\" data-a=\"pin\">設定（管理者）</button>');",
   "    },",
@@ -1122,11 +1138,13 @@ var INDEX_HTML = [
   "    punch: function () {",
   "      var st = B.states[S.emp.id] || '', ok = B.next[st], C = { '出勤': '緑', '休憩入り': '青', '休憩おわり': '青', '退勤': '紫' };",
   "      return shell(3, '<h1>' + esc(S.emp.name) + 'さん</h1><div class=\"now\"><span>いま：' + (st || 'まだ出勤していません') + '</span>' + (S.health ? '<span class=\"chip\" ' + bg(S.health.color) + '>体調 ' + esc(S.health.name) + '</span>' : '') + '</div>' +",
-  "        '<div class=\"types\">' + Object.keys(C).map(function (k) { return '<button data-a=\"punch\" data-k=\"' + k + '\" ' + bg(C[k]) + (ok.indexOf(k) < 0 ? ' disabled' : '') + '>' + k + '</button>'; }).join('') + '</div>', back(S.health ? 'toHealth' : 'home'), P3);",
+  "        flow(st) + (ok.length ? '<div class=\"types' + (ok.length === 1 ? ' one' : '') + '\">' + ok.map(function (k) { return '<button data-a=\"punch\" data-k=\"' + k + '\" ' + bg(C[k]) + '>' + k + '</button>'; }).join('') + '</div>'",
+  "          : '<p class=\"empty\">きょうは もう退勤しています。おつかれさまでした。<br>直したいときは、管理者に知らせてください。</p>'), back(S.health ? 'toHealth' : 'home'), P3);",
   "    },",
   "    punched: function () {",
   "      var word = { '出勤': '出勤しました', '休憩入り': '休憩に入りました', '休憩おわり': '休憩がおわりました', '退勤': 'おつかれさまでした' }[S.kind];",
-  "      return shell(0, '<div class=\"done\">' + (S.undone ? '<h1>とりけしました</h1>' : TICK + '<h1>' + word + '</h1><p>' + esc(S.emp.name) + 'さん　<b style=\"font-size:44px\">' + esc(S.res.time) + '</b>　' + S.kind + (S.res.work ? '<br>きょう働いた時間　' + esc(S.res.work) : '') + '</p>' +",
+  "      return shell(0, '<div class=\"done\">' + (S.undone ? '<h1>とりけしました</h1>' : TICK + '<h1>' + word + '</h1><p>' + esc(S.emp.name) + 'さん　<b style=\"font-size:44px\">' + esc(S.res.time) + '</b>　' + S.kind + (S.res.work ? '<br>きょう働いた時間　' + esc(S.res.work) : '') + '</p>' + flow(S.res.state) +",
+  "        (B.next[S.res.state].length === 1 ? '<p>次は「' + B.next[S.res.state][0] + '」です。そのときに また名前を押してください</p>' : '') +",
   "        (S.res.bad ? '<p class=\"warn\">無理をしないで、近くの人にも伝えてください。</p>' : '') +",
   "        (S.res.preview ? '<p class=\"note\"><small>LINEには こう届きます（お試しなので送信はしません）</small>' + esc(S.res.preview) + '</p>' : '')) +",
   "        '<div class=\"row\">' + (S.undone ? '' : '<button data-a=\"undo\">まちがえた（とりけす）</button>') + '<button class=\"go\" style=\"width:auto\" data-a=\"home\">おわる</button></div><p id=\"count\" style=\"font-size:20px\"></p></div>');",
@@ -1364,7 +1382,7 @@ var INDEX_HTML = [
   "    name: function (d) {",
   "      var emp = find(B.employees, d.id);",
   "      if (mode() !== '出勤・退勤') return openCal(emp, B.min.slice(0, 7));",
-  "      var ask = B.healths.length && (B.settings.ask === '毎回' || B.next[B.states[emp.id] || ''][0] === '出勤');",
+  "      var nx = B.next[B.states[emp.id] || ''], ask = B.healths.length && nx.length && (B.settings.ask === '毎回' || nx[0] === '出勤');",
   "      go({ view: ask ? 'health' : 'punch', emp: emp });",
   "    },",
   "    prev: function () { to('cal', { ym: addMonth(S.ym, -1) }); },",

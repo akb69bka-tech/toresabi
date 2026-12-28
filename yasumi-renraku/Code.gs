@@ -45,8 +45,11 @@ var DAY = {
   date: 0, empId: 10
 };
 var IN = '出勤', REST = '休憩入り', BACK = '休憩おわり', OUT = '退勤';
-/** いまの状態のときに押せるもの */
-var NEXT = { '': [IN], '出勤中': [REST, OUT], '休憩中': [BACK, OUT], '退勤': [IN] };
+var RESTED = '出勤中（休憩ずみ）';
+/** いまの状態のときに押せるもの。STRICT は 1 日 1 回ずつ順番どおり、FREE は休憩なし・2 回目の休憩・出勤し直しもできる */
+var STRICT = { '': [IN], '出勤中': [REST], '休憩中': [BACK], '出勤中（休憩ずみ）': [OUT], '退勤': [] };
+var FREE = { '': [IN], '出勤中': [REST, OUT], '休憩中': [BACK, OUT], '出勤中（休憩ずみ）': [REST, OUT], '退勤': [IN] };
+function next_(s) { return s.order === '自由' ? FREE : STRICT; }
 var CONF = { name: '設定', header: ['項目', '値', '説明'] };
 
 var ACTIVE = '有効', CHANGED = '変更前', CANCELED = '取消';
@@ -72,6 +75,7 @@ var DEFAULT_HEALTH = [['普通', '緑', NO], ['ちょっと疲労', '黄', NO], 
 var SETTINGS = [
   { key: 'farm', label: '農園名', def: 'ひらくファーム', note: '画面の上と LINE の文に出ます' },
   { key: 'mode', label: 'はじめに出す画面', def: '出勤・退勤', choices: ['出勤・退勤', '休み・予定'], note: '名前の画面の上のボタンで、いつでも切りかえられます' },
+  { key: 'order', label: '出勤から退勤までの順番', def: '順番どおり', choices: ['順番どおり', '自由'], note: '「順番どおり」は 出勤→休憩入り→休憩おわり→退勤 の順に 1 つずつ出ます。「自由」は 休憩なしの退勤や 2 回目の休憩もできます' },
   { key: 'ask', label: '体調をたずねるとき', def: '毎回', choices: ['毎回', '出勤のときだけ'], note: '「出勤のときだけ」なら、休憩と退勤は 1 回少なく押せます' },
   { key: 'lead', label: '受付のしめきり（何日前まで）', def: 0, min: 0, max: 60, note: '0 なら当日も受け付けます。3 なら 3 日前まで' },
   { key: 'months', label: '何か月先まで選べるか', def: 3, min: 1, max: 12, note: '' },
@@ -322,19 +326,19 @@ function punches_(filter, tail) {
 
 /** 1 人 1 日分の打刻（時刻順）→ いまの状態と、働いた分 */
 function calc_(list, isPast) {
-  var o = { state: '', first: '', last: '', rest: 0, work: 0, health: [], memo: '' }, inAt = null, restAt = null, segRest = 0;
+  var o = { state: '', first: '', last: '', rest: 0, work: 0, health: [], memo: '' }, inAt = null, restAt = null, segRest = 0, rested = false;
   list.forEach(function (p) {
     var t = mins_(p.time);
     if (p.health && o.health[o.health.length - 1] !== p.health) o.health.push(p.health);
-    if (p.kind === IN && inAt === null) { inAt = t; segRest = 0; o.first = o.first || p.time; o.last = ''; }
+    if (p.kind === IN && inAt === null) { inAt = t; segRest = 0; rested = false; o.first = o.first || p.time; o.last = ''; }
     else if (p.kind === REST && inAt !== null && restAt === null) restAt = t;
-    else if (p.kind === BACK && restAt !== null) { segRest += t - restAt; restAt = null; }
+    else if (p.kind === BACK && restAt !== null) { segRest += t - restAt; restAt = null; rested = true; }
     else if (p.kind === OUT && inAt !== null) {
       if (restAt !== null) { segRest += t - restAt; restAt = null; }
       o.work += t - inAt - segRest; o.rest += segRest; inAt = null; segRest = 0; o.last = p.time;
     } else o.memo = '順番を確認';
   });
-  if (inAt !== null) { o.rest += segRest; o.state = restAt !== null ? '休憩中' : '出勤中'; if (isPast) o.memo = '退勤の押し忘れ'; }
+  if (inAt !== null) { o.rest += segRest; o.state = restAt !== null ? '休憩中' : rested ? RESTED : '出勤中'; if (isPast) o.memo = '退勤の押し忘れ'; }
   else if (o.last) o.state = '退勤';
   return o;
 }
@@ -375,7 +379,7 @@ function punch_(a) {
     // 電波が切れてすぐ押し直したときは、同じものを二重に記録しない
     if (last && last.kind === a.kind && mins_(now) - mins_(last.time) <= 3) return { no: last.no, time: last.time, state: calc_(mine).state, name: emp.name };
     var state = calc_(mine).state;
-    if (NEXT[state].indexOf(a.kind) < 0) throw fail_('いまは「' + (state || 'まだ出勤していません') + '」です。「' + a.kind + '」は押せません。');
+    if (next_(s)[state].indexOf(a.kind) < 0) throw fail_('いまは「' + (state || 'まだ出勤していません') + '」です。「' + a.kind + '」は押せません。');
     if (!health && (s.ask === '毎回' || a.kind === IN) && healths_().some(function (h) { return h.show; })) throw fail_('先に 体調を選んでください。');
     var no = addPunch_(emp, t, now, a.kind, health);
     mine = punches_(function (p) { return p.empId === emp.id && p.date === t; }, TAIL);
@@ -491,7 +495,7 @@ function boot_() {
   withLock_(fillIds_);
   var s = settings_(), t = today_();
   return {
-    today: t, now: Date.now(), states: states_(), next: NEXT,
+    today: t, now: Date.now(), states: states_(), next: next_(s),
     healths: healths_().filter(function (x) { return x.show; }).map(function (x) { return { id: x.id, name: x.name, color: x.color }; }),
     min: addDays_(t, s.lead), max: endOfMonth_(t, s.months), settings: s,
     employees: employees_().filter(function (x) { return x.show; }).map(function (x) { return { id: x.id, name: x.name, color: x.color }; }),

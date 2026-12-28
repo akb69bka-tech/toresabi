@@ -174,7 +174,7 @@ const T = {
     assert.deepStrictEqual(x.gas.sheets['勤怠'].data[1].slice(2, 9), ['山田 花子', '2026/12/28', '月', '8:03', '出勤', '普通', '有効']);
     assert.deepStrictEqual(x.gas.sheets['勤怠日別'].data[1], ['2026/12/28', '月', '山田 花子', '8:03', '17:10', '60', '8:07', '487', '普通→ちょっと疲労→普通', '', e]); assert.strictEqual(x.gas.sheets['勤怠日別'].data.length, 2);
     assert.strictEqual(x.gas.sent.length, 0, '普段の打刻は LINE に送らない');
-    at('18:00'); p('出勤'); at('19:00'); assert.strictEqual(p('退勤').work, '9:07', '1日に2回出勤しても合計される');
+    at('18:00'); assert(!x.raw('punch', { emp: e, kind: '出勤', health: H[0].id }).ok); x.adm('saveSettings', { order: '自由' }); p('出勤'); at('19:00'); assert.strictEqual(p('退勤').work, '9:07', '1日に2回出勤しても合計される');
   },
   '順番ちがい・二度押し・体調なしを防ぎ、直前だけ取り消せる'() {
     const x = start(), e = x.emp[0].id, h = x.ok('boot').healths[0].id;
@@ -183,7 +183,18 @@ const T = {
     assert.strictEqual(a.no, b.no); assert.strictEqual(x.gas.sheets['勤怠'].data.length, 2);
     assert(!x.raw('undo', { emp: e, no: 'x' }).ok); assert(!x.raw('undo', { emp: x.emp[1].id, no: a.no }).ok);
     x.ok('undo', { emp: e, no: a.no }); assert.strictEqual(x.ok('boot').states[e], undefined); assert.strictEqual(x.gas.sheets['勤怠'].data[1][8], '取消'); assert.strictEqual(x.gas.sheets['勤怠日別'].data.length, 1);
-    x.adm('saveSettings', { ask: '出勤のときだけ' }); assert(!x.raw('punch', { emp: e, kind: '出勤' }).ok); x.ok('punch', { emp: e, kind: '出勤', health: h }); assert(x.raw('punch', { emp: e, kind: '退勤' }).ok);
+    x.adm('saveSettings', { ask: '出勤のときだけ' }); assert(!x.raw('punch', { emp: e, kind: '出勤' }).ok); x.ok('punch', { emp: e, kind: '出勤', health: h }); assert(x.raw('punch', { emp: e, kind: '休憩入り' }).ok);
+  },
+  '順番どおりなら、次の1つしか押せない。自由なら休憩なしで退勤できる'() {
+    const x = start(), e = x.emp[0].id, h = x.ok('boot').healths[0].id, all = ['出勤', '休憩入り', '休憩おわり', '退勤']; let m = 0;
+    for (const k of all) {
+      x.setNow(new Date(Date.parse('2026-12-28T08:00:00+09:00') + m++ * 3600e3).toISOString());
+      const b = x.ok('boot'); assert.deepStrictEqual(b.next[b.states[e] || ''], [k]);
+      for (const o of all) if (o !== k) assert(!x.raw('punch', { emp: e, kind: o, health: h }).ok, k + 'の番に' + o);
+      x.ok('punch', { emp: e, kind: k, health: h });
+    }
+    const b = x.ok('boot'); assert.deepStrictEqual(b.next[b.states[e]], []); assert.strictEqual(x.gas.sheets['勤怠日別'].data[1][6], '2:00');
+    const f = x.emp[1].id; x.adm('saveSettings', { order: '自由' }); x.ok('punch', { emp: f, kind: '出勤', health: h }); x.setNow('2026-12-28T15:00:00+09:00'); assert.strictEqual(x.ok('punch', { emp: f, kind: '退勤', health: h }).work, '4:00');
   },
   '不調は LINE に知らせる（同じ日に何度も送らない）'() {
     const x = start(); x.line(); const e = x.emp[0].id, h = x.ok('boot').healths[3].id;
