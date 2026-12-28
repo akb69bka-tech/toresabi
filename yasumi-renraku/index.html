@@ -324,7 +324,7 @@ var BOOT = <?!= boot ?>;
         '<div class="pad">' + keys.map(function (k) { return '<button data-a="key" data-k="' + k + '">' + k + '</button>'; }).join('') + '</div>', B.locked ? '' : back('home'));
     },
     setup: function () {
-      return shell(0, '<div class="done"><h1>まだ初期設定がすんでいません</h1><p>スプレッドシートのメニュー<br>「休み連絡 → 初期設定」を押してから、開き直してください。</p></div>');
+      return shell(0, '<div class="done"><h1>まだ初期設定がすんでいません</h1><p>スプレッドシートのメニュー<br>「出勤・休み → 初期設定」を押してから、開き直してください。</p></div>');
     },
     link: function () {
       return shell(0, '<div class="done"><h1>この端末を使えるようにします</h1><p>下のボタンで開いた画面を<br>「ホーム画面に追加」しておいてください。</p><p><a href="' + esc(S.url) + '" target="_top" class="go" style="display:block;border-radius:14px;padding:26px 40px;text-decoration:none">連絡ボードを開く</a></p></div>');
